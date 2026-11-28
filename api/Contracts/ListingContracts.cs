@@ -43,3 +43,10 @@ public record DistrictResponse(
     string Name,
     int ListingsCount
 );
+// Ответ с одной страницей объявлений
+public record PagedResponse<T>(
+    List<T> Items,
+    int Total,
+    int Page,
+    int PageSize
+);

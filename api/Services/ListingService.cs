@@ -21,26 +21,52 @@ public class ListingService
         this.db = db;
     }
 
-    public async Task<List<ListingResponse>> GetAllAsync(
+    // Получение страницы объявлений
+    public async Task<PagedResponse<ListingResponse>> GetPageAsync(
         int? districtId,
-        decimal? maxPrice)
+        decimal? maxPrice,
+        int page,
+        int pageSize,
+        string sort)
     {
+        page = Math.Max(page, 1);
+        pageSize = Math.Clamp(pageSize, 1, 50);
+
         var query = db.Listings
             .AsNoTracking()
             .Include(x => x.District)
             .AsQueryable();
 
+        // 1. Фильтрация
         if (districtId is not null)
             query = query.Where(x => x.DistrictId == districtId);
 
         if (maxPrice is not null)
             query = query.Where(x => x.Price <= maxPrice);
 
+        // 2. Сортировка
+        query = sort switch
+        {
+            "price_asc" => query.OrderBy(x => x.Price),
+            "price_desc" => query.OrderByDescending(x => x.Price),
+            _ => query.OrderByDescending(x => x.CreatedAt)
+        };
+
+        // 3. Общее количество
+        var total = await query.CountAsync();
+
+        // 4. Получение одной страницы
         var items = await query
-            .OrderBy(x => x.Id)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
             .ToListAsync();
 
-        return items.Select(ToResponse).ToList();
+        return new PagedResponse<ListingResponse>(
+            items.Select(ToResponse).ToList(),
+            total,
+            page,
+            pageSize
+        );
     }
 
     // Объявления текущего пользователя
@@ -56,6 +82,7 @@ public class ListingService
         return listings.Select(ToResponse).ToList();
     }
 
+    // Получение одного объявления
     public async Task<ListingResponse?> GetAsync(int id)
     {
         var listing = await db.Listings
@@ -63,11 +90,10 @@ public class ListingService
             .Include(x => x.District)
             .FirstOrDefaultAsync(x => x.Id == id);
 
-        return listing is null
-            ? null
-            : ToResponse(listing);
+        return listing is null ? null : ToResponse(listing);
     }
 
+    // Создание объявления
     public async Task<ListingResponse?> CreateAsync(
         CreateListingRequest request,
         int ownerId)
@@ -100,6 +126,7 @@ public class ListingService
         return ToResponse(created);
     }
 
+    // Изменение объявления
     public async Task<ChangeResult> UpdateAsync(
         int id,
         UpdateListingRequest request,
@@ -124,6 +151,7 @@ public class ListingService
         return ChangeResult.Ok;
     }
 
+    // Удаление объявления
     public async Task<ChangeResult> DeleteAsync(
         int id,
         int userId)
@@ -142,6 +170,7 @@ public class ListingService
         return ChangeResult.Ok;
     }
 
+    // Преобразование сущности в ответ API
     private static ListingResponse ToResponse(Listing listing)
     {
         return new ListingResponse(
@@ -153,9 +182,11 @@ public class ListingService
             listing.District?.Name ?? "",
             listing.Address,
             listing.CreatedAt,
-            listing.OwnerId);
+            listing.OwnerId
+        );
     }
 
+    // Тестовый список
     public async Task<List<string>> BadListAsync()
     {
         var listings = await db.Listings

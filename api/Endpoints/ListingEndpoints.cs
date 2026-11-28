@@ -16,28 +16,39 @@ public static class ListingEndpoints
     {
         var group = app.MapGroup("/api/listings");
 
-        // GET /api/listings — публичный список
+        // GET /api/listings — публичный список с пагинацией
         group.MapGet("/", async (
+            ListingService service,
             int? districtId,
             decimal? maxPrice,
-            ListingService service) =>
+            int page = 1,
+            int pageSize = 10,
+            string sort = "new") =>
         {
-            var items = await service.GetAllAsync(districtId, maxPrice);
-            return Results.Ok(items);
+            var result = await service.GetPageAsync(
+                districtId,
+                maxPrice,
+                page,
+                pageSize,
+                sort);
+
+            return TypedResults.Ok(result);
         })
         .WithName("GetListings")
-        .WithSummary("Список объявлений с фильтром");
-// GET /api/listings/mine — мои объявления
-group.MapGet("/mine", async (
-    ClaimsPrincipal user,
-    ListingService service) =>
-{
-    var items = await service.GetMineAsync(user.GetUserId());
-    return Results.Ok(items);
-})
-.RequireAuthorization()
-.WithName("GetMyListings")
-.WithSummary("Объявления текущего пользователя");
+        .WithSummary("Одна страница объявлений с фильтром и сортировкой");
+
+        // GET /api/listings/mine — мои объявления
+        group.MapGet("/mine", async (
+            ClaimsPrincipal user,
+            ListingService service) =>
+        {
+            var items = await service.GetMineAsync(user.GetUserId());
+            return Results.Ok(items);
+        })
+        .RequireAuthorization()
+        .WithName("GetMyListings")
+        .WithSummary("Объявления текущего пользователя");
+
         // GET /api/listings/1 — публичное объявление
         group.MapGet("/{id:int}", async (
             int id,

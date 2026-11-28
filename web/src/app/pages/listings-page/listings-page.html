@@ -15,6 +15,34 @@
   (filterChange)="onFilter($event)"
 />
 
+<div class="listing-controls">
+  <label>
+    Сортировка:
+    <select
+      #sortSelect
+      [value]="sort()"
+      (change)="onSort(sortSelect.value)"
+    >
+      <option value="new">Сначала новые</option>
+      <option value="price_asc">Сначала дешёвые</option>
+      <option value="price_desc">Сначала дорогие</option>
+    </select>
+  </label>
+
+  <label>
+    Объявлений на странице:
+    <select
+      #sizeSelect
+      [value]="pageSize()"
+      (change)="onPageSizeChange(sizeSelect.value)"
+    >
+      <option value="6">6</option>
+      <option value="12">12</option>
+      <option value="24">24</option>
+    </select>
+  </label>
+</div>
+
 @if (listings.isLoading()) {
   <p class="muted">Загрузка объявлений…</p>
 } @else if (listings.error(); as err) {
@@ -28,10 +56,36 @@
     </button>
   </div>
 } @else if (listings.hasValue()) {
+  <p class="muted">
+    Всего объявлений: {{ total() }}
+  </p>
+
   <app-listing-list
-    [listings]="listings.value()"
+    [listings]="listings.value().items"
     [total]="total()"
     [selectedId]="null"
     (selected)="null"
   />
+
+  <div class="pagination">
+    <button
+      type="button"
+      (click)="previousPage()"
+      [disabled]="page() <= 1"
+    >
+      Назад
+    </button>
+
+    <span>
+      Страница {{ page() }} из {{ totalPages() }}
+    </span>
+
+    <button
+      type="button"
+      (click)="nextPage()"
+      [disabled]="page() >= totalPages()"
+    >
+      Далее
+    </button>
+  </div>
 }

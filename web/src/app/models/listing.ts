@@ -21,6 +21,14 @@ export interface District {
   listingsCount: number;
 }
 
+// Ответ сервера с пагинацией
+export interface PagedResponse<T> {
+  items: T[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
 // Данные для создания и редактирования объявления
 export interface ListingRequest {
   title: string;

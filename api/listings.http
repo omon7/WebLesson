@@ -185,3 +185,14 @@ Content-Type: application/json
   "districtId": 1,
   "address": "Ташкент"
 }
+### Урок 8 — Страница 1, по 6 объявлений
+GET {{host}}/api/listings?pageSize=6
+
+### Урок 8 — Страница 2, сначала дешёвые
+GET {{host}}/api/listings?page=2&pageSize=6&sort=price_asc
+
+### Урок 8 — Слишком далёкая страница
+GET {{host}}/api/listings?page=100&pageSize=6
+
+### Урок 8 — Попытка получить слишком много объявлений
+GET {{host}}/api/listings?pageSize=99999
