@@ -1,4 +1,13 @@
 <article class="card" [class.active]="active()" (click)="choose()">
+
+  @if (listing().photoUrl) {
+    <img
+      class="listing-photo"
+      [src]="listing().photoUrl | photoSrc"
+      [alt]="listing().title"
+    />
+  }
+
   <header>
     <h3>{{ listing().title }}</h3>
 
@@ -21,11 +30,12 @@
     </time>
 
     <a
-  [routerLink]="['/listings', listing().id]"
-  class="more"
-  (click)="$event.stopPropagation()"
->
-  Подробнее
-</a>
+      [routerLink]="['/listings', listing().id]"
+      class="more"
+      (click)="$event.stopPropagation()"
+    >
+      Подробнее
+    </a>
   </footer>
+
 </article>

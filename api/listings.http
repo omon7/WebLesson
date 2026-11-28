@@ -196,3 +196,24 @@ GET {{host}}/api/listings?page=100&pageSize=6
 
 ### Урок 8 — Попытка получить слишком много объявлений
 GET {{host}}/api/listings?pageSize=99999
+### Урок 8 — Загрузка фотографии к своему объявлению
+POST {{host}}/api/listings/12/photo
+Authorization: Bearer {{login.response.body.$.token}}
+Content-Type: multipart/form-data; boundary=PhotoBoundary
+
+--PhotoBoundary
+Content-Disposition: form-data; name="file"; filename="test.jpg"
+Content-Type: image/jpeg
+
+< ./wwwroot/uploads/test.jpg
+--PhotoBoundary--
+### Проверка — загрузка фотографии без авторизации (ожидаем 401)
+POST {{host}}/api/listings/12/photo
+Content-Type: multipart/form-data; boundary=PhotoBoundary
+
+--PhotoBoundary
+Content-Disposition: form-data; name="file"; filename="test.jpg"
+Content-Type: image/jpeg
+
+< ./wwwroot/uploads/test.jpg
+--PhotoBoundary--

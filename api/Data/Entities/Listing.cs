@@ -20,4 +20,7 @@ public class Listing
     public int? OwnerId { get; set; }
 
 public User? Owner { get; set; }
+
+public string? PhotoUrl { get; set; }
+
 }

@@ -1,4 +1,4 @@
-<p>
+\<p>
   <a routerLink="/">← К списку</a>
 </p>
 
@@ -25,6 +25,25 @@
 
   @if (canEdit()) {
     <div class="actions">
+
+      <label class="upload">
+        Фото объявления
+        <input
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          (change)="onPhoto($event)"
+          [disabled]="uploading()"
+        />
+      </label>
+
+      @if (uploading()) {
+        <p class="muted">Загружаем фотографию…</p>
+      }
+
+      @if (uploadError(); as msg) {
+        <p class="error">{{ msg }}</p>
+      }
+
       <a [routerLink]="['/listings', id(), 'edit']" class="btn">
         Редактировать
       </a>

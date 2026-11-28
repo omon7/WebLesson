@@ -64,4 +64,15 @@ export class ListingApi {
   update(id: number, r: ListingRequest) {
     return this.http.put<void>(this.listingUrl(id), r);
   }
+
+  // Загрузка фотографии объявления
+  uploadPhoto(id: number, file: File) {
+    const form = new FormData();
+    form.append('file', file);
+
+    return this.http.post<{ photoUrl: string }>(
+      `${this.listingUrl(id)}/photo`,
+      form
+    );
+  }
 }

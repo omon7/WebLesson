@@ -20,6 +20,16 @@
   box-shadow: 0 0 0 2px #0f766e33;
 }
 
+/* Фотография объявления */
+.listing-photo {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: 8px;
+  margin-bottom: 14px;
+}
+
 header {
   display: flex;
   justify-content: space-between;

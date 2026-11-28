@@ -1,11 +1,18 @@
 import { Component, computed, input, output } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
+
 import { Listing } from '../models/listing';
+import { PhotoSrcPipe } from '../pipes/photo-src.pipe';
 
 @Component({
   selector: 'app-listing-card',
-  imports: [DatePipe, DecimalPipe, RouterLink],
+  imports: [
+    DatePipe,
+    DecimalPipe,
+    RouterLink,
+    PhotoSrcPipe
+  ],
   templateUrl: './listing-card.html',
   styleUrl: './listing-card.css'
 })

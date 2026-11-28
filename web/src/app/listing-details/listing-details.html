@@ -4,6 +4,14 @@
     <button type="button" (click)="closed.emit()" aria-label="Закрыть">✕</button>
   </header>
 
+  @if (listing().photoUrl; as photo) {
+    <img
+      class="listing-photo"
+      [src]="photo | photoSrc"
+      [alt]="listing().title"
+    />
+  }
+
   <dl>
     <dt>Район</dt>
     <dd>{{ listing().districtName }}</dd>

@@ -87,6 +87,8 @@ builder.Services.AddAuthorization();
 
 var app = builder.Build();
 
+app.UseStaticFiles();
+
 // Обработка ошибок
 app.UseExceptionHandler();
 app.UseStatusCodePages();

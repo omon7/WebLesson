@@ -35,7 +35,8 @@ public record ListingResponse(
     string DistrictName,
     string? Address,
     DateTime CreatedAt,
-    int? OwnerId
+    int? OwnerId,
+    string? PhotoUrl
 );
 
 public record DistrictResponse(
@@ -43,6 +44,7 @@ public record DistrictResponse(
     string Name,
     int ListingsCount
 );
+
 // Ответ с одной страницей объявлений
 public record PagedResponse<T>(
     List<T> Items,
@@ -50,3 +52,5 @@ public record PagedResponse<T>(
     int Page,
     int PageSize
 );
+// Ответ после загрузки фотографии
+public record PhotoResponse(string PhotoUrl);

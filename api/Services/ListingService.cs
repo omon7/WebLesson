@@ -37,14 +37,14 @@ public class ListingService
             .Include(x => x.District)
             .AsQueryable();
 
-        // 1. Фильтрация
+        // Фильтрация
         if (districtId is not null)
             query = query.Where(x => x.DistrictId == districtId);
 
         if (maxPrice is not null)
             query = query.Where(x => x.Price <= maxPrice);
 
-        // 2. Сортировка
+        // Сортировка
         query = sort switch
         {
             "price_asc" => query.OrderBy(x => x.Price),
@@ -52,10 +52,10 @@ public class ListingService
             _ => query.OrderByDescending(x => x.CreatedAt)
         };
 
-        // 3. Общее количество
+        // Общее количество
         var total = await query.CountAsync();
 
-        // 4. Получение одной страницы
+        // Получение одной страницы
         var items = await query
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
@@ -170,6 +170,32 @@ public class ListingService
         return ChangeResult.Ok;
     }
 
+    // Проверка владельца объявления
+    public async Task<ChangeResult> CheckOwnerAsync(int id, int userId)
+    {
+        var listing = await db.Listings.FindAsync(id);
+
+        if (listing is null)
+            return ChangeResult.NotFound;
+
+        return listing.OwnerId == userId
+            ? ChangeResult.Ok
+            : ChangeResult.Forbidden;
+    }
+
+    // Сохранение адреса фотографии в базе
+    public async Task SetPhotoAsync(int id, string url)
+    {
+        var listing = await db.Listings.FindAsync(id);
+
+        if (listing is null)
+            throw new InvalidOperationException("Объявление не найдено");
+
+        listing.PhotoUrl = url;
+
+        await db.SaveChangesAsync();
+    }
+
     // Преобразование сущности в ответ API
     private static ListingResponse ToResponse(Listing listing)
     {
@@ -182,7 +208,8 @@ public class ListingService
             listing.District?.Name ?? "",
             listing.Address,
             listing.CreatedAt,
-            listing.OwnerId
+            listing.OwnerId,
+            listing.PhotoUrl
         );
     }
 

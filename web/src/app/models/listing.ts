@@ -8,6 +8,7 @@ export interface Listing {
   address?: string | null;
   createdAt: string;
   ownerId: number | null;
+  photoUrl: string | null;
 }
 
 export interface ListingFilter {
@@ -21,7 +22,6 @@ export interface District {
   listingsCount: number;
 }
 
-// Ответ сервера с пагинацией
 export interface PagedResponse<T> {
   items: T[];
   total: number;
@@ -29,7 +29,6 @@ export interface PagedResponse<T> {
   pageSize: number;
 }
 
-// Данные для создания и редактирования объявления
 export interface ListingRequest {
   title: string;
   price: number;

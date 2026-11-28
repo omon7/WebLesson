@@ -55,9 +55,60 @@ export class ListingPage {
   deleting = signal(false);
   deleteError = signal<string | null>(null);
 
+  // Состояние загрузки фотографии
+  uploading = signal(false);
+  uploadError = signal<string | null>(null);
+
   isNotFoundError(err: unknown): boolean {
     return err instanceof HttpErrorResponse &&
       err.status === 404;
+  }
+
+  // Загрузка фотографии
+  async onPhoto(event: Event) {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+
+    if (!file) {
+      return;
+    }
+
+    this.uploadError.set(null);
+
+    // Проверяем размер — максимум 5 МБ
+    if (file.size > 5 * 1024 * 1024) {
+      this.uploadError.set('Файл больше 5 МБ');
+      input.value = '';
+      return;
+    }
+
+    this.uploading.set(true);
+
+    try {
+      await firstValueFrom(
+        this.api.uploadPhoto(Number(this.id()), file)
+      );
+
+      // Обновляем объявление после загрузки
+      this.listing.reload();
+
+    } catch (e) {
+      // Показываем ошибку проверки файла от сервера
+      if (e instanceof HttpErrorResponse) {
+        const errors = e.error?.errors?.['file'];
+
+        if (Array.isArray(errors) && errors.length > 0) {
+          this.uploadError.set(errors[0]);
+        } else {
+          this.uploadError.set(errorMessage(e));
+        }
+      } else {
+        this.uploadError.set(errorMessage(e));
+      }
+    } finally {
+      this.uploading.set(false);
+      input.value = '';
+    }
   }
 
   async remove() {
