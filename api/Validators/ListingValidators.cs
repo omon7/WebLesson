@@ -1,3 +1,4 @@
+
 using FluentValidation;
 using ListingsApi.Contracts;
 using ListingsApi.Data;
@@ -10,13 +11,45 @@ public abstract class ListingFieldsValidator<T> : AbstractValidator<T>
 {
     protected ListingFieldsValidator(AppDbContext db)
     {
-       RuleFor(x => x.Title)
-    .NotEmpty().WithMessage("Укажите заголовок")
-    .MinimumLength(5).WithMessage("Не короче 5 символов")
-    .MaximumLength(200).WithMessage("Не длиннее 200 символов");
+        RuleFor(x => x.Title)
+            .NotEmpty()
+            .WithMessage("Укажите заголовок")
+            .MinimumLength(5)
+            .WithMessage("Не короче 5 символов")
+            .MaximumLength(200)
+            .WithMessage("Не длиннее 200 символов")
+            .MustAsync(async (request, title, context, ct) =>
+            {
+                if (string.IsNullOrWhiteSpace(title))
+                    return true;
+
+                var currentId = 0;
+
+                if (context.RootContextData.TryGetValue(
+                    "ListingId", out var value) && value is int existingId)
+                {
+                    currentId = existingId;
+                }
+
+                var normalizedTitle = title.Trim().ToLower();
+
+                var exists = await db.Listings.AnyAsync(
+                    listing =>
+                        listing.DistrictId == request.DistrictId &&
+                        listing.Title.Trim().ToLower() == normalizedTitle &&
+                        listing.Id != currentId,
+                    ct
+                );
+
+                return !exists;
+            })
+            .WithMessage(
+                "В этом районе уже есть объявление с таким заголовком"
+            );
 
         RuleFor(x => x.Price)
-            .GreaterThan(0).WithMessage("Цена больше 0")
+            .GreaterThan(0)
+            .WithMessage("Цена больше 0")
             .LessThanOrEqualTo(1_000_000_000)
             .WithMessage("Слишком большая цена");
 
@@ -36,11 +69,7 @@ public abstract class ListingFieldsValidator<T> : AbstractValidator<T>
 }
 
 public class CreateListingRequestValidator(AppDbContext db)
-    : ListingFieldsValidator<CreateListingRequest>(db)
-{
-}
+    : ListingFieldsValidator<CreateListingRequest>(db);
 
 public class UpdateListingRequestValidator(AppDbContext db)
-    : ListingFieldsValidator<UpdateListingRequest>(db)
-{
-}
+    : ListingFieldsValidator<UpdateListingRequest>(db);

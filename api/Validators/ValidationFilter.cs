@@ -1,4 +1,6 @@
+
 using FluentValidation;
+using ListingsApi.Contracts;
 
 namespace ListingsApi.Validators;
 
@@ -8,7 +10,6 @@ public class ValidationFilter<T>(IValidator<T> validator) : IEndpointFilter
         EndpointFilterInvocationContext ctx,
         EndpointFilterDelegate next)
     {
-        // Получаем DTO из аргументов endpoint
         var request = ctx.Arguments.OfType<T>().FirstOrDefault();
 
         if (request is null)
@@ -19,9 +20,16 @@ public class ValidationFilter<T>(IValidator<T> validator) : IEndpointFilter
             );
         }
 
-        // Запускаем асинхронную проверку
+        var validationContext = new ValidationContext<T>(request);
+
+        if (request is UpdateListingRequest)
+        {
+            var id = ctx.Arguments.OfType<int>().FirstOrDefault();
+            validationContext.RootContextData["ListingId"] = id;
+        }
+
         var result = await validator.ValidateAsync(
-            request,
+            validationContext,
             ctx.HttpContext.RequestAborted
         );
 
@@ -30,7 +38,6 @@ public class ValidationFilter<T>(IValidator<T> validator) : IEndpointFilter
             return TypedResults.ValidationProblem(result.ToDictionary());
         }
 
-        // Если ошибок нет — продолжаем выполнение endpoint
         return await next(ctx);
     }
 }

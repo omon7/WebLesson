@@ -5,7 +5,9 @@ import {
   effect,
   inject,
   input,
-  signal
+  signal,
+  ElementRef,
+  viewChild
 } from '@angular/core';
 
 import { httpResource } from '@angular/common/http';
@@ -32,11 +34,7 @@ import {
 } from '../../models/listing';
 
 import { ListingApi } from '../../services/listing-api';
-import {
-  ErrorMessagePipe,
-  errorMessage
-} from '../../pipes/error-message.pipe';
-
+import { errorMessage } from '../../pipes/error-message.pipe';
 import { problemErrors } from '../../utils/problem-details';
 
 interface ListingFormModel {
@@ -57,7 +55,7 @@ const EMPTY: ListingFormModel = {
 
 @Component({
   selector: 'app-listing-form-page',
-  imports: [FormField, RouterLink, ErrorMessagePipe],
+  imports: [FormField, RouterLink],
   templateUrl: './listing-form-page.html',
   styleUrl: './listing-form-page.css'
 })
@@ -69,6 +67,8 @@ export class ListingFormPage {
 
   isEdit = computed(() => !!this.id());
 
+  saved = signal(false);
+
   districts = httpResource<District[]>(
     () => this.api.districtsUrl,
     { defaultValue: [] }
@@ -78,11 +78,27 @@ export class ListingFormPage {
     this.id() ? this.api.listingUrl(this.id()!) : undefined
   );
 
-  model = signal<ListingFormModel>({ ...EMPTY });
+  model = signal<ListingFormModel>(EMPTY);
 
-  // Валидация формы
+  titleLength = computed(() => this.model().title.length);
+
+  // Ссылки на поля для автоматического фокуса
+  private titleInput =
+    viewChild<ElementRef<HTMLInputElement>>('titleInput');
+
+  private priceInput =
+    viewChild<ElementRef<HTMLInputElement>>('priceInput');
+
+  private roomsInput =
+    viewChild<ElementRef<HTMLInputElement>>('roomsInput');
+
+  private districtSelect =
+    viewChild<ElementRef<HTMLSelectElement>>('districtSelect');
+
+  private addressInput =
+    viewChild<ElementRef<HTMLInputElement>>('addressInput');
+
   listingForm = form(this.model, (s) => {
-    // Заголовок
     required(s.title, {
       message: 'Укажите заголовок'
     });
@@ -95,7 +111,6 @@ export class ListingFormPage {
       message: 'Не длиннее 200 символов'
     });
 
-    // Цена
     min(s.price, 1, {
       message: 'Цена больше 0'
     });
@@ -104,7 +119,6 @@ export class ListingFormPage {
       message: 'Слишком большая цена'
     });
 
-    // Количество комнат
     min(s.rooms, 1, {
       message: 'Комнат — от 1 до 10'
     });
@@ -113,12 +127,10 @@ export class ListingFormPage {
       message: 'Комнат — от 1 до 10'
     });
 
-    // Район
     required(s.districtId, {
       message: 'Выберите район'
     });
 
-    // Адрес
     maxLength(s.address, 300, {
       message: 'Не длиннее 300 символов'
     });
@@ -127,23 +139,21 @@ export class ListingFormPage {
   generalError = signal<string | null>(null);
 
   constructor() {
-    // Загружаем данные объявления в форму при редактировании
     effect(() => {
-      const l = this.listing.value();
+      const listing = this.listing.value();
 
-      if (l) {
+      if (listing) {
         this.model.set({
-          title: l.title,
-          price: l.price,
-          rooms: l.rooms,
-          districtId: String(l.districtId),
-          address: l.address ?? ''
+          title: listing.title,
+          price: listing.price,
+          rooms: listing.rooms,
+          districtId: String(listing.districtId),
+          address: listing.address ?? ''
         });
       }
     });
   }
 
-  // Отправка формы
   async save(event: Event) {
     event.preventDefault();
 
@@ -153,63 +163,98 @@ export class ListingFormPage {
       try {
         const id = await this.persist(this.toRequest());
 
-        await this.router.navigate(['/listings', id]);
+        this.saved.set(true);
+        this.router.navigate(['/listings', id]);
 
         return undefined;
-      } catch (e) {
-        const errors = problemErrors(e);
+      } catch (error) {
+        const errors = problemErrors(error);
 
         if (errors) {
           return this.toFormErrors(errors);
         }
 
-        this.generalError.set(errorMessage(e));
+        this.generalError.set(errorMessage(error));
 
         return undefined;
       }
     });
+
+    this.focusFirstInvalidField();
   }
 
-  // Преобразование модели формы в DTO
+  private focusFirstInvalidField(): void {
+    const fields = [
+      {
+        hasErrors: this.listingForm.title().errors().length > 0,
+        element: this.titleInput()
+      },
+      {
+        hasErrors: this.listingForm.price().errors().length > 0,
+        element: this.priceInput()
+      },
+      {
+        hasErrors: this.listingForm.rooms().errors().length > 0,
+        element: this.roomsInput()
+      },
+      {
+        hasErrors: this.listingForm.districtId().errors().length > 0,
+        element: this.districtSelect()
+      },
+      {
+        hasErrors: this.listingForm.address().errors().length > 0,
+        element: this.addressInput()
+      }
+    ];
+
+    const firstInvalid = fields.find(
+      field => field.hasErrors && field.element
+    );
+
+    firstInvalid?.element?.nativeElement.focus();
+  }
+
   private toRequest(): ListingRequest {
-    const v = this.model();
+    const value = this.model();
 
     return {
-      title: v.title.trim(),
-      price: v.price,
-      rooms: v.rooms,
-      districtId: Number(v.districtId),
-      address: v.address.trim() || null
+      title: value.title.trim(),
+      price: value.price,
+      rooms: value.rooms,
+      districtId: Number(value.districtId),
+      address: value.address.trim() || null
     };
   }
 
-  // Создание или обновление объявления
-  private async persist(r: ListingRequest): Promise<number> {
+  private async persist(request: ListingRequest): Promise<number> {
     if (this.isEdit()) {
       const id = Number(this.id());
 
-      await firstValueFrom(this.api.update(id, r));
+      await firstValueFrom(this.api.update(id, request));
 
       return id;
     }
 
-    const created = await firstValueFrom(this.api.create(r));
+    const created = await firstValueFrom(
+      this.api.create(request)
+    );
 
     return created.id;
   }
 
-  // Преобразование ошибок сервера в ошибки полей формы
+  formatError(error: unknown): string {
+    return errorMessage(error);
+  }
+
   private toFormErrors(
     errors: Record<string, string[]>
   ): ValidationError.WithOptionalFieldTree[] {
-    const f = this.listingForm;
-
     const fields: Record<string, FieldTree<unknown>> = {
-      title: f.title,
-      price: f.price,
-      rooms: f.rooms,
-      districtId: f.districtId,
-      address: f.address
+      title: this.listingForm.title,
+      price: this.listingForm.price,
+      rooms: this.listingForm.rooms,
+      districtId: this.listingForm.districtId,
+      address: this.listingForm.address
     };
 
     return Object.entries(errors).flatMap(([key, messages]) =>

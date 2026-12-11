@@ -5,33 +5,42 @@
   </a>
 </p>
 
-<h1>
-  {{ isEdit() ? 'Редактирование объявления' : 'Новое объявление' }}
-</h1>
+<p>
+  <a routerLink="/listings/reactive-form">
+    Посмотреть пример Reactive Forms
+  </a>
+</p>
+
+<h1>{{ isEdit() ? 'Редактирование' : 'Новое объявление' }}</h1>
 
 @if (generalError(); as msg) {
-  <div class="error-box">
-    {{ msg }}
-  </div>
+  <div class="error-box">{{ msg }}</div>
 }
 
-@if (isEdit() && listing.error()) {
+@if (isEdit() && listing.error(); as err) {
   <div class="error-box">
-    {{ listing.error() | errorMessage }}
+    {{ formatError(err) }}
   </div>
 } @else if (isEdit() && listing.isLoading()) {
   <p class="muted">Загрузка объявления…</p>
-} @else if (!isEdit() || listing.hasValue()) {
-
+} @else {
   <form (submit)="save($event)" novalidate class="form">
 
     <label class="field">
       <span>Заголовок *</span>
 
       <input
+        #titleInput
         [formField]="listingForm.title"
         placeholder="2-комнатная у метро"
       />
+
+      <small
+        class="char-counter"
+        [class.over-limit]="titleLength() > 200"
+      >
+        {{ titleLength() }} / 200
+      </small>
 
       @if (listingForm.title().touched()) {
         @for (e of listingForm.title().errors(); track $index) {
@@ -42,9 +51,10 @@
 
     <div class="row">
       <label class="field">
-        <span>Цена, у.е. *</span>
+        <span>Цена, $ *</span>
 
         <input
+          #priceInput
           type="number"
           [formField]="listingForm.price"
         />
@@ -60,6 +70,7 @@
         <span>Комнат *</span>
 
         <input
+          #roomsInput
           type="number"
           [formField]="listingForm.rooms"
         />
@@ -75,7 +86,10 @@
     <label class="field">
       <span>Район *</span>
 
-      <select [formField]="listingForm.districtId">
+      <select
+        #districtSelect
+        [formField]="listingForm.districtId"
+      >
         <option value="">— выберите район —</option>
 
         @for (d of districts.value(); track d.id) {
@@ -94,6 +108,7 @@
       <span>Адрес</span>
 
       <input
+        #addressInput
         [formField]="listingForm.address"
         placeholder="ул. Бунёдкор, 5"
       />

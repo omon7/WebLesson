@@ -94,3 +94,19 @@ http://localhost:4200.
 |---|---|
 | Создание объявления | `/listings/new` |
 | Редактирование объявления | `/listings/:id/edit` |
+## Signal Forms и Reactive Forms
+
+В проекте реализованы два подхода к созданию форм.
+
+### Signal Forms
+- Состояние через signal.
+- Валидация через form().
+- Серверные ошибки через fieldTree.
+
+### Reactive Forms
+- Состояние через FormGroup и FormControl.
+- Валидация через Validators.
+- Серверные ошибки через setErrors().
+
+Демонстрационная страница:
+/listings/reactive-form

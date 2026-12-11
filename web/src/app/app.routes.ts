@@ -5,6 +5,8 @@ import { ListingPage } from './pages/listing-page/listing-page';
 import { ListingFormPage } from './pages/listing-form-page/listing-form-page';
 import { NotFoundPage } from './pages/not-found-page/not-found-page';
 
+import { unsavedChangesGuard } from './guards/unsaved-changes.guard';
+
 export const routes: Routes = [
   {
     path: '',
@@ -14,11 +16,13 @@ export const routes: Routes = [
   {
     path: 'listings/new',
     component: ListingFormPage,
+    canDeactivate: [unsavedChangesGuard],
     title: 'Новое объявление'
   },
   {
     path: 'listings/:id/edit',
     component: ListingFormPage,
+    canDeactivate: [unsavedChangesGuard],
     title: 'Редактирование'
   },
   {
