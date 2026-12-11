@@ -1,3 +1,4 @@
+
 import {
   Component,
   computed,
@@ -31,7 +32,11 @@ import {
 } from '../../models/listing';
 
 import { ListingApi } from '../../services/listing-api';
-import { ErrorMessagePipe, errorMessage } from '../../pipes/error-message.pipe';
+import {
+  ErrorMessagePipe,
+  errorMessage
+} from '../../pipes/error-message.pipe';
+
 import { problemErrors } from '../../utils/problem-details';
 
 interface ListingFormModel {
@@ -75,18 +80,45 @@ export class ListingFormPage {
 
   model = signal<ListingFormModel>({ ...EMPTY });
 
+  // Валидация формы
   listingForm = form(this.model, (s) => {
-    required(s.title, { message: 'Укажите заголовок' });
-    minLength(s.title, 5, { message: 'Не короче 5 символов' });
-    maxLength(s.title, 200, { message: 'Не длиннее 200 символов' });
+    // Заголовок
+    required(s.title, {
+      message: 'Укажите заголовок'
+    });
 
-    min(s.price, 1, { message: 'Цена больше 0' });
+    minLength(s.title, 5, {
+      message: 'Не короче 5 символов'
+    });
 
-    min(s.rooms, 1, { message: 'Комнат — от 1 до 10' });
-    max(s.rooms, 10, { message: 'Комнат — от 1 до 10' });
+    maxLength(s.title, 200, {
+      message: 'Не длиннее 200 символов'
+    });
 
-    required(s.districtId, { message: 'Выберите район' });
+    // Цена
+    min(s.price, 1, {
+      message: 'Цена больше 0'
+    });
 
+    max(s.price, 1_000_000_000, {
+      message: 'Слишком большая цена'
+    });
+
+    // Количество комнат
+    min(s.rooms, 1, {
+      message: 'Комнат — от 1 до 10'
+    });
+
+    max(s.rooms, 10, {
+      message: 'Комнат — от 1 до 10'
+    });
+
+    // Район
+    required(s.districtId, {
+      message: 'Выберите район'
+    });
+
+    // Адрес
     maxLength(s.address, 300, {
       message: 'Не длиннее 300 символов'
     });
@@ -95,6 +127,7 @@ export class ListingFormPage {
   generalError = signal<string | null>(null);
 
   constructor() {
+    // Загружаем данные объявления в форму при редактировании
     effect(() => {
       const l = this.listing.value();
 
@@ -110,6 +143,7 @@ export class ListingFormPage {
     });
   }
 
+  // Отправка формы
   async save(event: Event) {
     event.preventDefault();
 
@@ -119,7 +153,7 @@ export class ListingFormPage {
       try {
         const id = await this.persist(this.toRequest());
 
-        this.router.navigate(['/listings', id]);
+        await this.router.navigate(['/listings', id]);
 
         return undefined;
       } catch (e) {
@@ -136,6 +170,7 @@ export class ListingFormPage {
     });
   }
 
+  // Преобразование модели формы в DTO
   private toRequest(): ListingRequest {
     const v = this.model();
 
@@ -148,6 +183,7 @@ export class ListingFormPage {
     };
   }
 
+  // Создание или обновление объявления
   private async persist(r: ListingRequest): Promise<number> {
     if (this.isEdit()) {
       const id = Number(this.id());
@@ -162,6 +198,7 @@ export class ListingFormPage {
     return created.id;
   }
 
+  // Преобразование ошибок сервера в ошибки полей формы
   private toFormErrors(
     errors: Record<string, string[]>
   ): ValidationError.WithOptionalFieldTree[] {

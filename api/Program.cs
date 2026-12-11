@@ -1,3 +1,4 @@
+
 using System.Text.Json;
 
 using FluentValidation;
@@ -8,11 +9,13 @@ using ListingsApi.Data;
 using ListingsApi.Validators;
 
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Diagnostics;
 
+// Создание приложения
 var builder = WebApplication.CreateBuilder(args);
 
+// OpenAPI и Swagger
 builder.Services.AddOpenApi();
-
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
@@ -44,20 +47,34 @@ builder.Services.AddCors(options =>
               .AllowAnyHeader()
               .AllowAnyMethod()));
 
+// Создание приложения
 var app = builder.Build();
 
-// Обработка ошибок
-app.UseExceptionHandler();
+// Обработка исключений
+app.UseExceptionHandler(new ExceptionHandlerOptions
+{
+    StatusCodeSelector = exception =>
+        exception is BadHttpRequestException badRequest
+            ? badRequest.StatusCode
+            : StatusCodes.Status500InternalServerError
+});
+
+// Обработка пустых HTTP-ошибок: 400, 404 и других
 app.UseStatusCodePages();
 
+// Swagger
 app.UseSwagger();
 app.UseSwaggerUI();
 
+// CORS
 app.UseCors();
 
+// OpenAPI
 app.MapOpenApi();
 
+// Endpoints
 app.MapListingEndpoints();
 app.MapDistrictEndpoints();
 
+// Запуск
 app.Run();

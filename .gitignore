@@ -1,3 +1,6 @@
 ﻿api/bin/
 api/obj/
 api/listings.db*
+# .NET build artifacts
+**/bin/
+**/obj/
