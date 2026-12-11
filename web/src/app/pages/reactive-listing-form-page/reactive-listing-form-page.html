@@ -1,0 +1,102 @@
+<p>
+  <a routerLink="/listings/new">← Назад к Signal Forms</a>
+</p>
+
+<h1>Reactive Forms — пример</h1>
+
+<p class="description">
+  Форма объявления, реализованная через FormGroup и FormControl.
+</p>
+
+@if (generalError(); as msg) {
+  <div class="error-box">{{ msg }}</div>
+}
+
+<form
+  [formGroup]="listingForm"
+  (ngSubmit)="save()"
+  novalidate
+  class="form"
+>
+  <label class="field">
+    <span>Заголовок *</span>
+
+    <input
+      type="text"
+      formControlName="title"
+      placeholder="2-комнатная у метро"
+    />
+
+    <small class="char-counter">
+      {{ listingForm.controls.title.value.length }} / 200
+    </small>
+
+    @if (getError('title'); as error) {
+      <small class="field-error">{{ error }}</small>
+    }
+  </label>
+
+  <div class="row">
+    <label class="field">
+      <span>Цена, $ *</span>
+      <input type="number" formControlName="price" />
+
+      @if (getError('price'); as error) {
+        <small class="field-error">{{ error }}</small>
+      }
+    </label>
+
+    <label class="field">
+      <span>Комнат *</span>
+      <input type="number" formControlName="rooms" />
+
+      @if (getError('rooms'); as error) {
+        <small class="field-error">{{ error }}</small>
+      }
+    </label>
+  </div>
+
+  <label class="field">
+    <span>Район *</span>
+
+    <select formControlName="districtId">
+      <option value="">— выберите район —</option>
+
+      @for (d of districts.value(); track d.id) {
+        <option [value]="d.id">{{ d.name }}</option>
+      }
+    </select>
+
+    @if (getError('districtId'); as error) {
+      <small class="field-error">{{ error }}</small>
+    }
+  </label>
+
+  <label class="field">
+    <span>Адрес</span>
+
+    <input
+      type="text"
+      formControlName="address"
+      placeholder="ул. Бунёдкор, 5"
+    />
+
+    @if (getError('address'); as error) {
+      <small class="field-error">{{ error }}</small>
+    }
+  </label>
+
+  <div class="actions">
+    <button
+      type="submit"
+      class="primary"
+      [disabled]="saving()"
+    >
+      {{ saving() ? 'Сохраняем…' : 'Сохранить' }}
+    </button>
+
+    <a routerLink="/listings/new" class="cancel">
+      Вернуться к Signal Forms
+    </a>
+  </div>
+</form>
