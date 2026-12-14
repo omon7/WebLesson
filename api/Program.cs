@@ -1,5 +1,7 @@
+
 using System.Text;
 using System.Text.Json;
+using System.Threading.RateLimiting;
 
 using FluentValidation;
 
@@ -12,6 +14,7 @@ using ListingsApi.Validators;
 
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 
@@ -22,15 +25,13 @@ builder.Services.AddOpenApi();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
-// SQLite
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseSqlite("Data Source=listings.db"));
 
-// Services
 builder.Services.AddScoped<ListingService>();
 builder.Services.AddScoped<DistrictService>();
 builder.Services.AddScoped<AuthService>();
-// FluentValidation
+
 builder.Services.AddValidatorsFromAssemblyContaining<Program>();
 
 ValidatorOptions.Global.PropertyNameResolver =
@@ -39,27 +40,22 @@ ValidatorOptions.Global.PropertyNameResolver =
             ? null
             : JsonNamingPolicy.CamelCase.ConvertName(member.Name);
 
-// ProblemDetails
 builder.Services.AddProblemDetails();
 
-// CORS
 builder.Services.AddCors(options =>
     options.AddDefaultPolicy(policy =>
         policy.WithOrigins("http://localhost:4200")
               .AllowAnyHeader()
               .AllowAnyMethod()));
 
-// JWT settings
 var jwt = builder.Configuration.GetSection("Jwt").Get<JwtOptions>()!;
 
 builder.Services.Configure<JwtOptions>(
     builder.Configuration.GetSection("Jwt"));
 
-// Password hashing and token service
 builder.Services.AddSingleton<IPasswordHasher<User>, PasswordHasher<User>>();
 builder.Services.AddSingleton<TokenService>();
 
-// JWT authentication
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(o =>
@@ -79,19 +75,40 @@ builder.Services
 
             ValidateIssuerSigningKey = true,
             IssuerSigningKey = new SymmetricSecurityKey(
-                Encoding.UTF8.GetBytes(jwt.Key))
+                Encoding.UTF8.GetBytes(jwt.Key)),
+
+            RoleClaimType = "role"
         };
     });
 
 builder.Services.AddAuthorization();
 
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+
+    options.AddPolicy("login", context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey:
+                context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 5,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
+});
+
 var app = builder.Build();
 
-// Обработка ошибок
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 
+app.UseRouting();
+
 app.UseCors();
+app.UseRateLimiter();
 
 app.UseAuthentication();
 app.UseAuthorization();

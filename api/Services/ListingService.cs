@@ -1,3 +1,4 @@
+
 using ListingsApi.Contracts;
 using ListingsApi.Data;
 using ListingsApi.Data.Entities;
@@ -126,14 +127,15 @@ public class ListingService
 
     public async Task<ChangeResult> DeleteAsync(
         int id,
-        int userId)
+        int userId,
+        bool isAdmin)
     {
         var listing = await db.Listings.FindAsync(id);
 
         if (listing is null)
             return ChangeResult.NotFound;
 
-        if (listing.OwnerId != userId)
+        if (!isAdmin && listing.OwnerId != userId)
             return ChangeResult.Forbidden;
 
         db.Listings.Remove(listing);

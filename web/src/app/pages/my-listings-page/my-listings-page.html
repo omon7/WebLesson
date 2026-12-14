@@ -1,0 +1,29 @@
+<div class="page-heading">
+  <h1>Мои объявления</h1>
+
+  <button
+    type="button"
+    (click)="refresh()"
+    [disabled]="listings.isLoading()"
+  >
+    Обновить
+  </button>
+</div>
+
+@if (listings.isLoading()) {
+  <p>Загрузка объявлений...</p>
+} @else if (listings.error(); as error) {
+  <p>{{ error | errorMessage }}</p>
+  <button type="button" (click)="refresh()">Повторить</button>
+} @else {
+  @if (listings.value().length === 0) {
+    <p>У вас пока нет объявлений.</p>
+  } @else {
+    <app-listing-list
+      [listings]="listings.value()"
+      [total]="total()"
+      [selectedId]="null"
+      (selected)="null"
+    />
+  }
+}

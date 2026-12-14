@@ -1,3 +1,4 @@
+
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 
@@ -19,6 +20,7 @@ export class ListingApi {
 
   listingsUrl = `${this.base}/api/listings`;
   districtsUrl = `${this.base}/api/districts`;
+  myListingsUrl = `${this.listingsUrl}/mine`;
 
   listingUrl = (id: number | string) =>
     `${this.base}/api/listings/${id}`;
@@ -45,6 +47,10 @@ export class ListingApi {
     });
   }
 
+  getMine() {
+    return this.http.get<Listing[]>(this.myListingsUrl);
+  }
+
   getOne(id: number) {
     return this.http.get<Listing>(this.listingUrl(id));
   }
@@ -57,11 +63,11 @@ export class ListingApi {
     return this.http.delete<void>(this.listingUrl(id));
   }
 
-  create(r: ListingRequest) {
-    return this.http.post<Listing>(this.listingsUrl, r);
+  create(request: ListingRequest) {
+    return this.http.post<Listing>(this.listingsUrl, request);
   }
 
-  update(id: number, r: ListingRequest) {
-    return this.http.put<void>(this.listingUrl(id), r);
+  update(id: number, request: ListingRequest) {
+    return this.http.put<void>(this.listingUrl(id), request);
   }
 }

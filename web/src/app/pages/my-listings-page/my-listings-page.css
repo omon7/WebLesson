@@ -1,0 +1,16 @@
+.page-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.page-heading h1 {
+  margin: 0;
+}
+
+.page-heading button {
+  padding: 10px 16px;
+  cursor: pointer;
+}

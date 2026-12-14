@@ -3,6 +3,8 @@ export interface AuthResponse {
   expiresAt: string;
   userId: number;
   email: string;
+  refreshToken: string;
+  refreshTokenExpiresAt: string;
 }
 
 export interface Credentials {

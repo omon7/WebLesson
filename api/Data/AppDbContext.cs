@@ -1,3 +1,4 @@
+
 using ListingsApi.Data.Entities;
 using Microsoft.EntityFrameworkCore;
 
@@ -7,8 +8,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     : DbContext(options)
 {
     public DbSet<District> Districts => Set<District>();
+
     public DbSet<Listing> Listings => Set<Listing>();
+
     public DbSet<User> Users => Set<User>();
+
+    public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -48,6 +53,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
 
             e.HasIndex(u => u.Email)
                 .IsUnique();
+
+            e.Property(u => u.Role)
+                .HasMaxLength(20)
+                .IsRequired()
+                .HasDefaultValue("User");
         });
 
         b.Entity<Listing>()
@@ -56,6 +66,23 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             .HasForeignKey(l => l.OwnerId)
             .OnDelete(DeleteBehavior.SetNull);
 
+        // Настройка RefreshToken
+        b.Entity<RefreshToken>(e =>
+        {
+            e.Property(r => r.TokenHash)
+                .HasMaxLength(64)
+                .IsRequired();
+
+            e.HasIndex(r => r.TokenHash)
+                .IsUnique();
+
+            e.HasOne(r => r.User)
+                .WithMany(u => u.RefreshTokens)
+                .HasForeignKey(r => r.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // Начальные районы
         b.Entity<District>().HasData(
             new District { Id = 1, Name = "Чиланзар" },
             new District { Id = 2, Name = "Юнусабад" },
@@ -63,33 +90,32 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
         );
 
         var seedDate = new DateTime(
-            2026, 9, 1, 0, 0, 0, DateTimeKind.Utc);
+            2026, 9, 1, 0, 0, 0, DateTimeKind.Utc
+        );
 
+        // Начальные объявления
         b.Entity<Listing>().HasData(
             new Listing
             {
                 Id = 1,
-                Title = "2-комн. рядом с метро Чиланзар",
-                Price = 48000,
-                Rooms = 2,
+                Title = "Квартира на Чиланзаре",
+                Price = 500,
                 DistrictId = 1,
                 CreatedAt = seedDate
             },
             new Listing
             {
                 Id = 2,
-                Title = "3-комн. с ремонтом",
-                Price = 71000,
-                Rooms = 3,
+                Title = "Квартира на Юнусабаде",
+                Price = 700,
                 DistrictId = 2,
                 CreatedAt = seedDate
             },
             new Listing
             {
                 Id = 3,
-                Title = "1-комн. студия",
-                Price = 32000,
-                Rooms = 1,
+                Title = "Квартира в Мирзо-Улугбеке",
+                Price = 600,
                 DistrictId = 3,
                 CreatedAt = seedDate
             }

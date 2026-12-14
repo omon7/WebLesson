@@ -1,3 +1,4 @@
+
 using System.Security.Claims;
 
 using ListingsApi.Auth;
@@ -27,17 +28,19 @@ public static class ListingEndpoints
         })
         .WithName("GetListings")
         .WithSummary("Список объявлений с фильтром");
-// GET /api/listings/mine — мои объявления
-group.MapGet("/mine", async (
-    ClaimsPrincipal user,
-    ListingService service) =>
-{
-    var items = await service.GetMineAsync(user.GetUserId());
-    return Results.Ok(items);
-})
-.RequireAuthorization()
-.WithName("GetMyListings")
-.WithSummary("Объявления текущего пользователя");
+
+        // GET /api/listings/mine — мои объявления
+        group.MapGet("/mine", async (
+            ClaimsPrincipal user,
+            ListingService service) =>
+        {
+            var items = await service.GetMineAsync(user.GetUserId());
+            return Results.Ok(items);
+        })
+        .RequireAuthorization()
+        .WithName("GetMyListings")
+        .WithSummary("Объявления текущего пользователя");
+
         // GET /api/listings/1 — публичное объявление
         group.MapGet("/{id:int}", async (
             int id,
@@ -105,7 +108,7 @@ group.MapGet("/mine", async (
         .ProducesValidationProblem()
         .WithName("UpdateListing");
 
-        // DELETE /api/listings/1 — удаление только автором
+        // DELETE /api/listings/1 — автор или Admin
         group.MapDelete("/{id:int}", async Task<Results<NoContent, NotFound, ForbidHttpResult>>(
             int id,
             ClaimsPrincipal user,
@@ -113,7 +116,8 @@ group.MapGet("/mine", async (
         {
             return await service.DeleteAsync(
                 id,
-                user.GetUserId()) switch
+                user.GetUserId(),
+                user.IsInRole("Admin")) switch
             {
                 ChangeResult.Ok =>
                     TypedResults.NoContent(),

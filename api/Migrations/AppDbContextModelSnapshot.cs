@@ -97,28 +97,61 @@ namespace api.Migrations
                             Id = 1,
                             CreatedAt = new DateTime(2026, 9, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             DistrictId = 1,
-                            Price = 48000.0,
-                            Rooms = 2,
-                            Title = "2-комн. рядом с метро Чиланзар"
+                            Price = 500.0,
+                            Rooms = 0,
+                            Title = "Квартира на Чиланзаре"
                         },
                         new
                         {
                             Id = 2,
                             CreatedAt = new DateTime(2026, 9, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             DistrictId = 2,
-                            Price = 71000.0,
-                            Rooms = 3,
-                            Title = "3-комн. с ремонтом"
+                            Price = 700.0,
+                            Rooms = 0,
+                            Title = "Квартира на Юнусабаде"
                         },
                         new
                         {
                             Id = 3,
                             CreatedAt = new DateTime(2026, 9, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             DistrictId = 3,
-                            Price = 32000.0,
-                            Rooms = 1,
-                            Title = "1-комн. студия"
+                            Price = 600.0,
+                            Rooms = 0,
+                            Title = "Квартира в Мирзо-Улугбеке"
                         });
+                });
+
+            modelBuilder.Entity("ListingsApi.Data.Entities.RefreshToken", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("RevokedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("RefreshTokens");
                 });
 
             modelBuilder.Entity("ListingsApi.Data.Entities.User", b =>
@@ -138,6 +171,13 @@ namespace api.Migrations
                     b.Property<string>("PasswordHash")
                         .IsRequired()
                         .HasColumnType("TEXT");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("User");
 
                     b.HasKey("Id");
 
@@ -165,6 +205,17 @@ namespace api.Migrations
                     b.Navigation("Owner");
                 });
 
+            modelBuilder.Entity("ListingsApi.Data.Entities.RefreshToken", b =>
+                {
+                    b.HasOne("ListingsApi.Data.Entities.User", "User")
+                        .WithMany("RefreshTokens")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("ListingsApi.Data.Entities.District", b =>
                 {
                     b.Navigation("Listings");
@@ -173,6 +224,8 @@ namespace api.Migrations
             modelBuilder.Entity("ListingsApi.Data.Entities.User", b =>
                 {
                     b.Navigation("Listings");
+
+                    b.Navigation("RefreshTokens");
                 });
 #pragma warning restore 612, 618
         }
