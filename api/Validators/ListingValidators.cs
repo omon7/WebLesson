@@ -1,4 +1,3 @@
-
 using FluentValidation;
 using ListingsApi.Contracts;
 using ListingsApi.Data;
@@ -31,17 +30,15 @@ public abstract class ListingFieldsValidator<T> : AbstractValidator<T>
                     currentId = existingId;
                 }
 
-                var normalizedTitle = title.Trim().ToLower();
+                var normalizedTitle = title.Trim();
 
-                var exists = await db.Listings.AnyAsync(
-                    listing =>
-                        listing.DistrictId == request.DistrictId &&
-                        listing.Title.Trim().ToLower() == normalizedTitle &&
-                        listing.Id != currentId,
-                    ct
-                );
+                var titlesInDistrict = await db.Listings
+                    .Where(l => l.DistrictId == request.DistrictId && l.Id != currentId)
+                    .Select(l => l.Title)
+                    .ToListAsync(ct);
 
-                return !exists;
+                return !titlesInDistrict.Any(t =>
+                    string.Equals(t.Trim(), normalizedTitle, StringComparison.OrdinalIgnoreCase));
             })
             .WithMessage(
                 "В этом районе уже есть объявление с таким заголовком"
