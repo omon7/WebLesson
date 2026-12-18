@@ -1,11 +1,14 @@
 using ListingsApi.Data;
+using ListingsApi.Services;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace ListingsApi.Background;
 
 public class OrphanPhotosCleaner(
     IServiceScopeFactory scopes,
-    IWebHostEnvironment env,
+    IOptions<StorageOptions> storageOptions,
+    IHostEnvironment env,
     ILogger<OrphanPhotosCleaner> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -15,10 +18,7 @@ public class OrphanPhotosCleaner(
         {
             try
             {
-                if (string.IsNullOrWhiteSpace(env.WebRootPath))
-                    continue;
-
-                var uploadsDir = Path.Combine(env.WebRootPath, "uploads");
+                var uploadsDir = storageOptions.Value.GetFullPath(env);
                 if (!Directory.Exists(uploadsDir))
                     continue;
 
@@ -40,8 +40,7 @@ public class OrphanPhotosCleaner(
                     .Where(name => !string.IsNullOrEmpty(name))
                     .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-                var allFiles = Directory.GetFiles(uploadsDir);
-                var orphanFiles = allFiles
+                var orphanFiles = Directory.GetFiles(uploadsDir)
                     .Where(path => !activeFiles.Contains(Path.GetFileName(path)))
                     .ToList();
 

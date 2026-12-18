@@ -14,8 +14,11 @@ using ListingsApi.Services;
 using ListingsApi.Validators;
 
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 
 using Serilog;
@@ -28,11 +31,17 @@ builder.Host.UseSerilog((context, services, configuration) =>
         .ReadFrom.Configuration(context.Configuration)
         .ReadFrom.Services(services));
 
+builder.Services.AddOptions<StorageOptions>().BindConfiguration("Storage");
 builder.Services.AddSingleton<IPhotoStorage, LocalPhotoStorage>();
 builder.Services.AddSingleton<IListingNotifier, RealtimeNotifier>();
 
 builder.Services.AddSignalR();
 builder.Services.AddMemoryCache();
+builder.Services.AddHealthChecks();
+
+// Заголовки обратного прокси (Nginx)
+builder.Services.Configure<ForwardedHeadersOptions>(o =>
+    o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto);
 
 // OutputCache на 15 секунд с вариацией по query-параметрам и тегом сброса
 builder.Services.AddOutputCache(options =>
@@ -51,9 +60,10 @@ builder.Services.AddOpenApi();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
-// SQLite
+// SQLite: строка подключения из настроек или локальный файл по умолчанию
+var connectionString = builder.Configuration.GetConnectionString("Default") ?? "Data Source=listings.db";
 builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseSqlite("Data Source=listings.db"));
+    options.UseSqlite(connectionString));
 
 // Services
 builder.Services.AddScoped<ListingService>();
@@ -137,7 +147,24 @@ builder.Services.AddAuthorization();
 
 var app = builder.Build();
 
-app.UseStaticFiles();
+// САМЫМ ПЕРВЫМ, до UseExceptionHandler
+app.UseForwardedHeaders();
+
+// Миграции при старте — только если включено (на сервере — да, в тестах — нет)
+if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
+{
+    using var scope = app.Services.CreateScope();
+    scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.Migrate();
+}
+
+// Раздача загруженных фотографий из папки StorageOptions
+var uploads = app.Services.GetRequiredService<IOptions<StorageOptions>>().Value.GetFullPath(app.Environment);
+Directory.CreateDirectory(uploads);
+app.UseStaticFiles(new StaticFileOptions
+{
+    FileProvider = new PhysicalFileProvider(uploads),
+    RequestPath = "/uploads",
+});
 
 // Обработка ошибок
 app.UseExceptionHandler();
@@ -149,15 +176,18 @@ app.UseOutputCache();
 app.UseAuthentication();
 app.UseAuthorization();
 
-app.UseSwagger();
-app.UseSwaggerUI();
-
-app.MapOpenApi();
+if (app.Environment.IsDevelopment())
+{
+    app.UseSwagger();
+    app.UseSwaggerUI();
+    app.MapOpenApi();
+}
 
 app.MapAuthEndpoints();
 app.MapListingEndpoints();
 app.MapDistrictEndpoints();
 app.MapHub<ListingsHub>("/hubs/listings");
+app.MapHealthChecks("/api/health");
 
 app.Run();
 

@@ -1,34 +1,32 @@
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Options;
 
 namespace ListingsApi.Services;
 
-public class LocalPhotoStorage(IWebHostEnvironment env) : IPhotoStorage
+public class LocalPhotoStorage(IOptions<StorageOptions> options, IHostEnvironment env) : IPhotoStorage
 {
+    private readonly string _dir = options.Value.GetFullPath(env);
+
     public async Task<string> SaveAsync(IFormFile file, CancellationToken ct = default)
     {
+        Directory.CreateDirectory(_dir);
         var name = $"{Guid.NewGuid()}{Path.GetExtension(file.FileName).ToLowerInvariant()}";
-        var uploadsDir = Path.Combine(env.WebRootPath, "uploads");
-        Directory.CreateDirectory(uploadsDir);
-
-        var path = Path.Combine(uploadsDir, name);
+        var path = Path.Combine(_dir, name);
         await using var stream = File.Create(path);
         await file.CopyToAsync(stream, ct);
-
         return $"/uploads/{name}";
     }
 
     public void Delete(string? url)
     {
-        if (string.IsNullOrWhiteSpace(env.WebRootPath) || string.IsNullOrWhiteSpace(url))
+        if (string.IsNullOrWhiteSpace(url))
             return;
 
-        var relativePath = url.TrimStart('/').Replace('/', Path.DirectorySeparatorChar);
-        var fullPath = Path.Combine(env.WebRootPath, relativePath);
+        var fileName = Path.GetFileName(url);
+        if (string.IsNullOrEmpty(fileName))
+            return;
 
-        if (File.Exists(fullPath))
-        {
-            File.Delete(fullPath);
-        }
+        var path = Path.Combine(_dir, fileName);
+        if (File.Exists(path))
+            File.Delete(path);
     }
 }

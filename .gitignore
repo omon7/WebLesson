@@ -6,3 +6,7 @@ api/listings.db*
 logs/
 TestResults/
 
+
+out/
+*.env
+
