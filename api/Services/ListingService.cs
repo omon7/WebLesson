@@ -14,7 +14,6 @@ public enum ChangeResult
     Forbidden
 }
 
-// Result — как прошло; PhotoId и Url — если Ok; Error — текст, если файл не подошёл
 public record PhotoResult(
     ChangeResult Result,
     int? PhotoId = null,
@@ -25,11 +24,11 @@ public record PhotoResult(
 public class ListingService(
     AppDbContext db,
     IPhotoStorage photos,
+    IListingNotifier notifier,
     ILogger<ListingService> logger)
 {
     public const int MaxPhotosPerListing = 5;
 
-    // Получение страницы объявлений
     public async Task<PagedResponse<ListingResponse>> GetPageAsync(
         int? districtId,
         decimal? maxPrice,
@@ -74,7 +73,6 @@ public class ListingService(
         );
     }
 
-    // Объявления текущего пользователя
     public async Task<List<ListingResponse>> GetMineAsync(int userId)
     {
         var listings = await db.Listings
@@ -88,7 +86,6 @@ public class ListingService(
         return listings.Select(ToResponse).ToList();
     }
 
-    // Получение одного объявления
     public async Task<ListingResponse?> GetAsync(int id)
     {
         var listing = await db.Listings
@@ -100,7 +97,6 @@ public class ListingService(
         return listing is null ? null : ToResponse(listing);
     }
 
-    // Создание объявления
     public async Task<ListingResponse?> CreateAsync(
         CreateListingRequest request,
         int ownerId)
@@ -125,6 +121,9 @@ public class ListingService(
         db.Listings.Add(listing);
         await db.SaveChangesAsync();
 
+        await notifier.CreatedAsync(listing);
+        logger.LogInformation("Создано объявление {ListingId} пользователем {UserId}", listing.Id, ownerId);
+
         var created = await db.Listings
             .AsNoTracking()
             .Include(x => x.District)
@@ -134,7 +133,6 @@ public class ListingService(
         return ToResponse(created);
     }
 
-    // Изменение объявления
     public async Task<ChangeResult> UpdateAsync(
         int id,
         UpdateListingRequest request,
@@ -156,11 +154,11 @@ public class ListingService(
         listing.Address = request.Address;
 
         await db.SaveChangesAsync();
+        await notifier.UpdatedAsync(listing);
 
         return ChangeResult.Ok;
     }
 
-    // Удаление объявления вместе со всеми файлами фотографий
     public async Task<ChangeResult> DeleteAsync(
         int id,
         int userId,
@@ -176,6 +174,7 @@ public class ListingService(
         if (!isAdmin && listing.OwnerId != userId)
             return ChangeResult.Forbidden;
 
+        var title = listing.Title;
         var urls = listing.Photos.Select(p => p.Url).ToList();
         if (!string.IsNullOrEmpty(listing.PhotoUrl) && !urls.Contains(listing.PhotoUrl))
         {
@@ -185,13 +184,14 @@ public class ListingService(
         db.Listings.Remove(listing);
         await db.SaveChangesAsync();
 
+        await notifier.DeletedAsync(id, title);
+
         foreach (var url in urls)
             photos.Delete(url);
 
         return ChangeResult.Ok;
     }
 
-    // Загрузка фотографии со всеми проверками (владелец/Admin, лимит 5 фото, PhotoRules, сохранение)
     public async Task<PhotoResult> SetPhotoAsync(
         int id,
         int userId,
@@ -247,7 +247,6 @@ public class ListingService(
         return new(ChangeResult.Ok, PhotoId: photo.Id, Url: url);
     }
 
-    // Удаление конкретной фотографии по photoId
     public async Task<ChangeResult> DeletePhotoByIdAsync(
         int listingId,
         int photoId,
@@ -284,7 +283,6 @@ public class ListingService(
         return ChangeResult.Ok;
     }
 
-    // Удаление всех фото объявления
     public async Task<ChangeResult> DeleteAllPhotosAsync(
         int listingId,
         int userId,
@@ -318,7 +316,6 @@ public class ListingService(
         return ChangeResult.Ok;
     }
 
-    // Преобразование сущности в ответ API
     private static ListingResponse ToResponse(Listing listing)
     {
         var photosList = listing.Photos
@@ -348,7 +345,6 @@ public class ListingService(
         );
     }
 
-      // Тестовый список
     public async Task<List<string>> BadListAsync()
     {
         var listings = await db.Listings

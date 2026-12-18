@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { httpResource } from '@angular/common/http';
 import { Router } from '@angular/router';
 
@@ -10,6 +10,7 @@ import {
 } from '../../models/listing';
 
 import { ListingApi } from '../../services/listing-api';
+import { RealtimeService } from '../../services/realtime.service';
 import { ErrorMessagePipe } from '../../pipes/error-message.pipe';
 import { ListingFilter } from '../../listing-filter/listing-filter';
 import { ListingList } from '../../listing-list/listing-list';
@@ -29,8 +30,8 @@ type ListingSort = 'new' | 'price_asc' | 'price_desc';
 export class ListingsPage {
   private api = inject(ListingApi);
   private router = inject(Router);
+  private realtime = inject(RealtimeService);
 
-  // Query-параметры из URL (?page=2&sort=price_asc)
   pageParam = input<string | undefined>(undefined, { alias: 'page' });
   sortParam = input<string | undefined>(undefined, { alias: 'sort' });
 
@@ -39,10 +40,14 @@ export class ListingsPage {
     maxPrice: null
   });
 
-  // Настройки пагинации
   page = signal(1);
   pageSize = signal(6);
   sort = signal<ListingSort>('new');
+
+  // Счётчик новых объявлений и всплывающий тост при удалении
+  fresh = signal(0);
+  toast = signal<string | null>(null);
+  private toastTimer?: ReturnType<typeof setTimeout>;
 
   constructor() {
     effect(() => {
@@ -61,9 +66,35 @@ export class ListingsPage {
         this.sort.set(parsedSort);
       }
     });
+
+    // 1. Новое объявление -> увеличиваем счётчик плашки
+    effect(() => {
+      const l = this.realtime.created();
+      if (!l) return;
+      untracked(() => this.fresh.update(n => n + 1));
+    });
+
+    // 2. Удалённое объявление -> показываем тост на 4 секунды и обновляем страницу, если оно на экране
+    effect(() => {
+      const d = this.realtime.deleted();
+      if (!d) return;
+      untracked(() => {
+        this.showToast(`Объявление «${d.title}» снято с публикации`);
+        const onScreen = this.listings.value()?.items.some(x => x.id === d.id) ?? false;
+        if (onScreen) {
+          this.listings.reload();
+        }
+      });
+    });
+
+    // 3. Переподключение -> перезагружаем список
+    effect(() => {
+      if (this.realtime.reconnected() > 0) {
+        untracked(() => this.listings.reload());
+      }
+    });
   }
 
-  // Загрузка объявлений с сервера
   listings = httpResource<PagedResponse<Listing>>(() => ({
     url: this.api.listingsUrl,
     params: {
@@ -74,13 +105,11 @@ export class ListingsPage {
     }
   }));
 
-  // Районы
   districts = httpResource<District[]>(
     () => this.api.districtsUrl,
     { defaultValue: [] }
   );
 
-  // Общее количество страниц
   totalPages = computed(() => {
     if (!this.listings.hasValue()) {
       return 1;
@@ -92,12 +121,29 @@ export class ListingsPage {
     );
   });
 
-  // Общее количество объявлений
   total = computed(() =>
     this.listings.hasValue()
       ? this.listings.value().total
       : 0
   );
+
+  private showToast(message: string) {
+    this.toast.set(message);
+    if (this.toastTimer) {
+      clearTimeout(this.toastTimer);
+    }
+    this.toastTimer = setTimeout(() => {
+      this.toast.set(null);
+    }, 4000);
+  }
+
+  showFresh(): void {
+    this.fresh.set(0);
+    this.page.set(1);
+    this.sort.set('new');
+    this.updateUrl(1, 'new');
+    this.listings.reload();
+  }
 
   private updateUrl(page: number, sort: ListingSort) {
     this.router.navigate([], {
@@ -109,7 +155,9 @@ export class ListingsPage {
   onFilter(value: FilterValue) {
     this.filter.set(value);
     this.page.set(1);
+    this.fresh.set(0);
     this.updateUrl(1, this.sort());
+    this.realtime.setDistrictFilter(value.districtId);
   }
 
   onSort(value: string) {

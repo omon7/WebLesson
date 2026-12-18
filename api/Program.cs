@@ -4,10 +4,12 @@ using System.Text.Json;
 using FluentValidation;
 
 using ListingsApi.Auth;
+using ListingsApi.Background;
 using ListingsApi.Data;
 using ListingsApi.Data.Entities;
 using ListingsApi.Endpoints;
 using ListingsApi.Errors;
+using ListingsApi.Hubs;
 using ListingsApi.Services;
 using ListingsApi.Validators;
 
@@ -27,6 +29,23 @@ builder.Host.UseSerilog((context, services, configuration) =>
         .ReadFrom.Services(services));
 
 builder.Services.AddSingleton<IPhotoStorage, LocalPhotoStorage>();
+builder.Services.AddSingleton<IListingNotifier, RealtimeNotifier>();
+
+builder.Services.AddSignalR();
+builder.Services.AddMemoryCache();
+
+// OutputCache на 15 секунд с вариацией по query-параметрам и тегом сброса
+builder.Services.AddOutputCache(options =>
+{
+    options.AddPolicy("ListingsPagePolicy", policy =>
+        policy.Expire(TimeSpan.FromSeconds(15))
+              .SetVaryByQuery("page", "pageSize", "sort", "districtId", "maxPrice")
+              .Tag(ListingEndpoints.ListingsCacheTag));
+});
+
+// Фоновые службы: счётчик раз в 30 сек и ночная уборка файлов-сирот
+builder.Services.AddHostedService<StatsBroadcaster>();
+builder.Services.AddHostedService<OrphanPhotosCleaner>();
 
 builder.Services.AddOpenApi();
 builder.Services.AddEndpointsApiExplorer();
@@ -54,13 +73,14 @@ ValidatorOptions.Global.PropertyNameResolver =
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 
-// CORS из настроек
+// CORS с AllowCredentials() для SignalR
 var origins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? [];
 builder.Services.AddCors(options =>
     options.AddDefaultPolicy(policy =>
         policy.WithOrigins(origins)
               .AllowAnyHeader()
-              .AllowAnyMethod()));
+              .AllowAnyMethod()
+              .AllowCredentials()));
 
 // JWT settings с проверкой при старте
 builder.Services.AddOptions<JwtOptions>()
@@ -70,11 +90,10 @@ builder.Services.AddOptions<JwtOptions>()
 
 var jwt = builder.Configuration.GetSection("Jwt").Get<JwtOptions>() ?? new JwtOptions();
 
-// Password hashing and token service
 builder.Services.AddSingleton<IPasswordHasher<User>, PasswordHasher<User>>();
 builder.Services.AddSingleton<TokenService>();
 
-// JWT authentication
+// JWT authentication (включая чтение access_token из query для SignalR /hubs)
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(o =>
@@ -96,6 +115,22 @@ builder.Services
             IssuerSigningKey = new SymmetricSecurityKey(
                 Encoding.UTF8.GetBytes(jwt.Key))
         };
+
+        o.Events = new JwtBearerEvents
+        {
+            OnMessageReceived = context =>
+            {
+                var accessToken = context.Request.Query["access_token"];
+                var path = context.HttpContext.Request.Path;
+
+                if (!string.IsNullOrEmpty(accessToken) && path.StartsWithSegments("/hubs"))
+                {
+                    context.Token = accessToken;
+                }
+
+                return Task.CompletedTask;
+            }
+        };
     });
 
 builder.Services.AddAuthorization();
@@ -109,6 +144,7 @@ app.UseExceptionHandler();
 app.UseStatusCodePages();
 
 app.UseCors();
+app.UseOutputCache();
 
 app.UseAuthentication();
 app.UseAuthorization();
@@ -121,6 +157,7 @@ app.MapOpenApi();
 app.MapAuthEndpoints();
 app.MapListingEndpoints();
 app.MapDistrictEndpoints();
+app.MapHub<ListingsHub>("/hubs/listings");
 
 app.Run();
 

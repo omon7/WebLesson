@@ -1,9 +1,11 @@
 import {
   Component,
   computed,
+  effect,
   inject,
   input,
-  signal
+  signal,
+  untracked
 } from '@angular/core';
 
 import {
@@ -17,6 +19,7 @@ import { firstValueFrom } from 'rxjs';
 import { Listing } from '../../models/listing';
 import { ListingApi } from '../../services/listing-api';
 import { AuthService } from '../../services/auth.service';
+import { RealtimeService } from '../../services/realtime.service';
 
 import {
   ErrorMessagePipe,
@@ -41,6 +44,7 @@ export class ListingPage {
   private api = inject(ListingApi);
   private router = inject(Router);
   private auth = inject(AuthService);
+  private realtime = inject(RealtimeService);
 
   id = input.required<string>();
 
@@ -48,7 +52,19 @@ export class ListingPage {
     () => this.api.listingUrl(this.id())
   );
 
-  // Показываем кнопки владельцу объявления
+  constructor() {
+    // Обязательное задание: если открытое объявление изменили в другом окне -> перезагружаем карточку
+    effect(() => {
+      const evt = this.realtime.updated();
+      if (!evt) return;
+      untracked(() => {
+        if (evt.listing.id === Number(this.id())) {
+          this.listing.reload();
+        }
+      });
+    });
+  }
+
   canEdit = computed(() =>
     this.listing.hasValue() &&
     this.listing.value().ownerId === this.auth.userId()
@@ -63,7 +79,6 @@ export class ListingPage {
   deleting = signal(false);
   deleteError = signal<string | null>(null);
 
-  // Состояние загрузки и удаления фотографий
   uploading = signal(false);
   deletingPhoto = signal(false);
   uploadError = signal<string | null>(null);
@@ -73,7 +88,6 @@ export class ListingPage {
       err.status === 404;
   }
 
-  // Загрузка фотографии
   async onPhoto(event: Event) {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
@@ -90,7 +104,6 @@ export class ListingPage {
       return;
     }
 
-    // Проверяем размер — максимум 5 МБ
     if (file.size > 5 * 1024 * 1024) {
       this.uploadError.set('Файл больше 5 МБ');
       input.value = '';
@@ -123,7 +136,6 @@ export class ListingPage {
     }
   }
 
-  // Удаление одного фото из галереи
   async removePhoto(photoId: number) {
     if (!confirm('Удалить эту фотографию?')) {
       return;

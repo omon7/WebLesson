@@ -1,7 +1,20 @@
 <header class="topbar">
   <a routerLink="/" class="brand">
+    <span
+      class="dot"
+      [class.on]="realtime.connected()"
+      [title]="realtime.connected() ? 'Связь с сервером активна' : 'Нет подключения к серверу'"
+      style="display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: middle;"
+      [style.background]="realtime.connected() ? '#16a34a' : '#9ca3af'"
+    ></span>
     Locus · объявления
   </a>
+
+  @if (realtime.total(); as total) {
+    <span class="total" style="font-size: 0.9rem; opacity: 0.85;">
+      Всего объявлений: {{ total }}
+    </span>
+  }
 
   <nav class="nav">
     @if (auth.isLoggedIn()) {

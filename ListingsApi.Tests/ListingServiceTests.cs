@@ -14,6 +14,7 @@ public class ListingServiceTests : IDisposable
     private readonly SqliteConnection _conn;
     private readonly AppDbContext _db;
     private readonly FakePhotoStorage _photos = new();
+    private readonly FakeNotifier _notifier = new();
     private readonly ListingService _service;
 
     public ListingServiceTests()
@@ -32,7 +33,7 @@ public class ListingServiceTests : IDisposable
         );
         _db.SaveChanges();
 
-        _service = new ListingService(_db, _photos, NullLogger<ListingService>.Instance);
+        _service = new ListingService(_db, _photos, _notifier, NullLogger<ListingService>.Instance);
     }
 
     public void Dispose() { _db.Dispose(); _conn.Dispose(); }
@@ -56,6 +57,33 @@ public class ListingServiceTests : IDisposable
 
         Assert.NotNull(created);
         Assert.Equal(7, created.OwnerId);
+    }
+
+    [Fact]
+    public async Task После_создания_уходит_одно_событие()
+    {
+        var created = await _service.CreateAsync(new("Кв", 100, 2, 1, null), ownerId: 1);
+
+        Assert.Equal([$"created:{created!.Id}"], _notifier.Events);
+    }
+
+    [Fact]
+    public async Task После_обновления_уходит_событие_updated()
+    {
+        var created = await _service.CreateAsync(new("Кв", 100, 2, 1, null), ownerId: 1);
+        _notifier.Events.Clear();
+
+        var res = await _service.UpdateAsync(created!.Id, new("Кв 2", 150, 2, 1, null), userId: 1);
+
+        Assert.Equal(ChangeResult.Ok, res);
+        Assert.Equal([$"updated:{created.Id}"], _notifier.Events);
+    }
+
+    [Fact]
+    public async Task При_отказе_событий_нет()
+    {
+        await _service.CreateAsync(new("Кв", 100, 2, 999, null), ownerId: 1);
+        Assert.Empty(_notifier.Events);
     }
 
     [Fact]
@@ -83,7 +111,6 @@ public class ListingServiceTests : IDisposable
 
         var page = await _service.GetPageAsync(null, null, page: 2, pageSize: 3, sort: "price_asc");
 
-        // 3 seed-объявления (32000, 48000, 71000) + 8 созданных (100..800) = 11
         Assert.Equal(11, page.Total);
         Assert.Equal(3, page.Items.Count);
         Assert.Equal(400, page.Items[0].Price);
@@ -167,3 +194,4 @@ public class ListingServiceTests : IDisposable
         Assert.Equal("Моё", mine[0].Title);
     }
 }
+

@@ -43,6 +43,27 @@
   </label>
 </div>
 
+@if (fresh() > 0) {
+  <button
+    type="button"
+    class="fresh"
+    (click)="showFresh()"
+    style="display: block; width: 100%; padding: 0.65rem; margin: 0.75rem 0; border: 0; border-radius: 8px; background: #0f766e; color: #fff; font: inherit; cursor: pointer;"
+  >
+    Новых объявлений: {{ fresh() }} — показать
+  </button>
+}
+
+@if (toast(); as toastMsg) {
+  <div
+    class="toast"
+    role="status"
+    style="position: fixed; right: 20px; bottom: 20px; z-index: 1000; padding: 12px 18px; border-radius: 10px; background: #1e293b; color: #fff; box-shadow: 0 8px 24px rgba(0,0,0,0.2);"
+  >
+    {{ toastMsg }}
+  </div>
+}
+
 @if (listings.isLoading()) {
   <p class="muted">Загрузка объявлений…</p>
 } @else if (listings.error(); as err) {
