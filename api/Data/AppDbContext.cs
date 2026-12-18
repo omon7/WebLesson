@@ -8,6 +8,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
 {
     public DbSet<District> Districts => Set<District>();
     public DbSet<Listing> Listings => Set<Listing>();
+    public DbSet<ListingPhoto> ListingPhotos => Set<ListingPhoto>();
     public DbSet<User> Users => Set<User>();
 
     protected override void OnModelCreating(ModelBuilder b)
@@ -38,6 +39,18 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
                 .WithMany(d => d.Listings)
                 .HasForeignKey(l => l.DistrictId)
                 .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<ListingPhoto>(e =>
+        {
+            e.Property(p => p.Url)
+                .HasMaxLength(500)
+                .IsRequired();
+
+            e.HasOne(p => p.Listing)
+                .WithMany(l => l.Photos)
+                .HasForeignKey(p => p.ListingId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         b.Entity<User>(e =>

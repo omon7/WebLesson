@@ -70,9 +70,23 @@ export class ListingApi {
     const form = new FormData();
     form.append('file', file);
 
-    return this.http.post<{ photoUrl: string }>(
+    return this.http.post<{ id: number; photoUrl: string }>(
       `${this.listingUrl(id)}/photo`,
       form
+    );
+  }
+
+  // Удаление конкретного фото из галереи
+  deletePhoto(id: number, photoId: number) {
+    return this.http.delete<void>(
+      `${this.listingUrl(id)}/photos/${photoId}`
+    );
+  }
+
+  // Удаление всех / главного фото объявления
+  deleteAllPhotos(id: number) {
+    return this.http.delete<void>(
+      `${this.listingUrl(id)}/photo`
     );
   }
 }

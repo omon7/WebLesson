@@ -1,5 +1,4 @@
 using System.Security.Claims;
-using System.IO;
 
 using ListingsApi.Auth;
 using ListingsApi.Contracts;
@@ -92,7 +91,7 @@ public static class ListingEndpoints
         .AddEndpointFilter<ValidationFilter<CreateListingRequest>>()
         .WithName("CreateListing");
 
-        // POST /api/listings/{id}/photo — загрузка фотографии
+        // POST /api/listings/{id}/photo — загрузка фотографии (до 5 штук)
         group.MapPost("/{id:int}/photo",
             async Task<Results<Ok<PhotoResponse>, NotFound, ForbidHttpResult, ValidationProblem>>(
                 int id,
@@ -101,10 +100,12 @@ public static class ListingEndpoints
                 ListingService service,
                 IWebHostEnvironment env) =>
         {
-            // Проверяем существование объявления и владельца
-            var access = await service.CheckOwnerAsync(
+            var isAdmin = user.IsInRole("Admin");
+
+            var (access, photosCount) = await service.CheckPhotoUploadAccessAsync(
                 id,
-                user.GetUserId());
+                user.GetUserId(),
+                isAdmin);
 
             if (access == ChangeResult.NotFound)
                 return TypedResults.NotFound();
@@ -112,7 +113,15 @@ public static class ListingEndpoints
             if (access == ChangeResult.Forbidden)
                 return TypedResults.Forbid();
 
-            // Проверяем фотографию
+            if (photosCount >= ListingService.MaxPhotosPerListing)
+            {
+                return TypedResults.ValidationProblem(
+                    new Dictionary<string, string[]>
+                    {
+                        ["file"] = [$"Максимум {ListingService.MaxPhotosPerListing} фотографий на объявление"]
+                    });
+            }
+
             var error = PhotoRules.Check(file);
 
             if (error is not null)
@@ -124,35 +133,90 @@ public static class ListingEndpoints
                     });
             }
 
-            // Создаём уникальное имя файла
             var extension = Path.GetExtension(file.FileName)
                 .ToLowerInvariant();
 
             var fileName = $"{Guid.NewGuid()}{extension}";
+            var uploadsDir = Path.Combine(env.WebRootPath, "uploads");
+            Directory.CreateDirectory(uploadsDir);
 
-            // Сохраняем фотографию в wwwroot/uploads
-            var path = Path.Combine(
-                env.WebRootPath,
-                "uploads",
-                fileName);
+            var path = Path.Combine(uploadsDir, fileName);
 
             await using (var stream = File.Create(path))
             {
                 await file.CopyToAsync(stream);
             }
 
-            // Сохраняем адрес фотографии в базе данных
             var url = $"/uploads/{fileName}";
+            var savedPhoto = await service.AddPhotoAsync(id, url);
 
-            await service.SetPhotoAsync(id, url);
-
-            return TypedResults.Ok(new PhotoResponse(url));
+            return TypedResults.Ok(new PhotoResponse(savedPhoto.Id, url));
         })
         .RequireAuthorization()
         .DisableAntiforgery()
         .WithName("UploadListingPhoto");
 
-        // PUT /api/listings/{id} — изменение только автором
+        // DELETE /api/listings/{id}/photos/{photoId} — удаление одного фото из галереи
+        group.MapDelete("/{id:int}/photos/{photoId:int}",
+            async Task<Results<NoContent, NotFound, ForbidHttpResult>>(
+                int id,
+                int photoId,
+                ClaimsPrincipal user,
+                ListingService service,
+                IWebHostEnvironment env) =>
+        {
+            var isAdmin = user.IsInRole("Admin");
+
+            var (result, deletedUrl) = await service.DeletePhotoByIdAsync(
+                id,
+                photoId,
+                user.GetUserId(),
+                isAdmin);
+
+            if (result == ChangeResult.NotFound)
+                return TypedResults.NotFound();
+
+            if (result == ChangeResult.Forbidden)
+                return TypedResults.Forbid();
+
+            if (deletedUrl is not null)
+                DeletePhysicalFile(env.WebRootPath, deletedUrl);
+
+            return TypedResults.NoContent();
+        })
+        .RequireAuthorization()
+        .WithName("DeleteListingPhotoById");
+
+        // DELETE /api/listings/{id}/photo — удаление всех/главного фото объявления
+        group.MapDelete("/{id:int}/photo",
+            async Task<Results<NoContent, NotFound, ForbidHttpResult>>(
+                int id,
+                ClaimsPrincipal user,
+                ListingService service,
+                IWebHostEnvironment env) =>
+        {
+            var isAdmin = user.IsInRole("Admin");
+
+            var (result, deletedUrls) = await service.DeleteAllPhotosAsync(
+                id,
+                user.GetUserId(),
+                isAdmin);
+
+            if (result == ChangeResult.NotFound)
+                return TypedResults.NotFound();
+
+            if (result == ChangeResult.Forbidden)
+                return TypedResults.Forbid();
+
+            foreach (var url in deletedUrls)
+                DeletePhysicalFile(env.WebRootPath, url);
+
+            return TypedResults.NoContent();
+        })
+        .RequireAuthorization()
+        .WithName("DeleteListingPhoto");
+
+        // PUT /api/listings/{id} — изменение
         group.MapPut("/{id:int}",
             async Task<Results<NoContent, NotFound, ForbidHttpResult>>(
                 int id,
@@ -160,10 +224,13 @@ public static class ListingEndpoints
                 ClaimsPrincipal user,
                 ListingService service) =>
         {
+            var isAdmin = user.IsInRole("Admin");
+
             return await service.UpdateAsync(
                 id,
                 request,
-                user.GetUserId()) switch
+                user.GetUserId(),
+                isAdmin) switch
             {
                 ChangeResult.Ok =>
                     TypedResults.NoContent(),
@@ -180,26 +247,31 @@ public static class ListingEndpoints
         .ProducesValidationProblem()
         .WithName("UpdateListing");
 
-        // DELETE /api/listings/{id} — удаление только автором
+        // DELETE /api/listings/{id} — удаление объявления и файлов его фото
         group.MapDelete("/{id:int}",
             async Task<Results<NoContent, NotFound, ForbidHttpResult>>(
                 int id,
                 ClaimsPrincipal user,
-                ListingService service) =>
+                ListingService service,
+                IWebHostEnvironment env) =>
         {
-            return await service.DeleteAsync(
+            var isAdmin = user.IsInRole("Admin");
+
+            var (result, deletedUrls) = await service.DeleteAsync(
                 id,
-                user.GetUserId()) switch
-            {
-                ChangeResult.Ok =>
-                    TypedResults.NoContent(),
+                user.GetUserId(),
+                isAdmin);
 
-                ChangeResult.NotFound =>
-                    TypedResults.NotFound(),
+            if (result == ChangeResult.NotFound)
+                return TypedResults.NotFound();
 
-                _ =>
-                    TypedResults.Forbid()
-            };
+            if (result == ChangeResult.Forbidden)
+                return TypedResults.Forbid();
+
+            foreach (var url in deletedUrls)
+                DeletePhysicalFile(env.WebRootPath, url);
+
+            return TypedResults.NoContent();
         })
         .RequireAuthorization()
         .WithName("DeleteListing");
@@ -212,5 +284,19 @@ public static class ListingEndpoints
         .WithName("BadList");
 
         return app;
+    }
+
+    private static void DeletePhysicalFile(string? webRootPath, string url)
+    {
+        if (string.IsNullOrWhiteSpace(webRootPath) || string.IsNullOrWhiteSpace(url))
+            return;
+
+        var relativePath = url.TrimStart('/').Replace('/', Path.DirectorySeparatorChar);
+        var fullPath = Path.Combine(webRootPath, relativePath);
+
+        if (File.Exists(fullPath))
+        {
+            File.Delete(fullPath);
+        }
     }
 }

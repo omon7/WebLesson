@@ -23,6 +23,7 @@ import {
   errorMessage
 } from '../../pipes/error-message.pipe';
 
+import { PhotoSrcPipe } from '../../pipes/photo-src.pipe';
 import { ListingDetails } from '../../listing-details/listing-details';
 
 @Component({
@@ -30,6 +31,7 @@ import { ListingDetails } from '../../listing-details/listing-details';
   imports: [
     ListingDetails,
     ErrorMessagePipe,
+    PhotoSrcPipe,
     RouterLink
   ],
   templateUrl: './listing-page.html',
@@ -46,17 +48,24 @@ export class ListingPage {
     () => this.api.listingUrl(this.id())
   );
 
-  // Показываем кнопки только владельцу объявления
+  // Показываем кнопки владельцу объявления
   canEdit = computed(() =>
     this.listing.hasValue() &&
     this.listing.value().ownerId === this.auth.userId()
   );
 
+  photos = computed(() =>
+    this.listing.hasValue() ? (this.listing.value().photos ?? []) : []
+  );
+
+  canUploadMore = computed(() => this.photos().length < 5);
+
   deleting = signal(false);
   deleteError = signal<string | null>(null);
 
-  // Состояние загрузки фотографии
+  // Состояние загрузки и удаления фотографий
   uploading = signal(false);
+  deletingPhoto = signal(false);
   uploadError = signal<string | null>(null);
 
   isNotFoundError(err: unknown): boolean {
@@ -75,6 +84,12 @@ export class ListingPage {
 
     this.uploadError.set(null);
 
+    if (!this.canUploadMore()) {
+      this.uploadError.set('Максимум 5 фотографий на объявление');
+      input.value = '';
+      return;
+    }
+
     // Проверяем размер — максимум 5 МБ
     if (file.size > 5 * 1024 * 1024) {
       this.uploadError.set('Файл больше 5 МБ');
@@ -89,11 +104,8 @@ export class ListingPage {
         this.api.uploadPhoto(Number(this.id()), file)
       );
 
-      // Обновляем объявление после загрузки
       this.listing.reload();
-
     } catch (e) {
-      // Показываем ошибку проверки файла от сервера
       if (e instanceof HttpErrorResponse) {
         const errors = e.error?.errors?.['file'];
 
@@ -108,6 +120,34 @@ export class ListingPage {
     } finally {
       this.uploading.set(false);
       input.value = '';
+    }
+  }
+
+  // Удаление одного фото из галереи
+  async removePhoto(photoId: number) {
+    if (!confirm('Удалить эту фотографию?')) {
+      return;
+    }
+
+    this.deletingPhoto.set(true);
+    this.uploadError.set(null);
+
+    try {
+      if (photoId > 0) {
+        await firstValueFrom(
+          this.api.deletePhoto(Number(this.id()), photoId)
+        );
+      } else {
+        await firstValueFrom(
+          this.api.deleteAllPhotos(Number(this.id()))
+        );
+      }
+
+      this.listing.reload();
+    } catch (e) {
+      this.uploadError.set(errorMessage(e));
+    } finally {
+      this.deletingPhoto.set(false);
     }
   }
 

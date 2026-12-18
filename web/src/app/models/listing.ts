@@ -1,3 +1,8 @@
+export interface ListingPhoto {
+  id: number;
+  url: string;
+}
+
 export interface Listing {
   id: number;
   title: string;
@@ -9,6 +14,7 @@ export interface Listing {
   createdAt: string;
   ownerId: number | null;
   photoUrl: string | null;
+  photos: ListingPhoto[];
 }
 
 export interface ListingFilter {

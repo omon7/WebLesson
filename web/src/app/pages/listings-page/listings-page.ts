@@ -1,5 +1,6 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, signal } from '@angular/core';
 import { httpResource } from '@angular/common/http';
+import { Router } from '@angular/router';
 
 import {
   District,
@@ -27,6 +28,11 @@ type ListingSort = 'new' | 'price_asc' | 'price_desc';
 })
 export class ListingsPage {
   private api = inject(ListingApi);
+  private router = inject(Router);
+
+  // Query-параметры из URL (?page=2&sort=price_asc)
+  pageParam = input<string | undefined>(undefined, { alias: 'page' });
+  sortParam = input<string | undefined>(undefined, { alias: 'sort' });
 
   filter = signal<FilterValue>({
     districtId: null,
@@ -37,6 +43,25 @@ export class ListingsPage {
   page = signal(1);
   pageSize = signal(6);
   sort = signal<ListingSort>('new');
+
+  constructor() {
+    effect(() => {
+      const rawPage = Number(this.pageParam());
+      const parsedPage = Number.isInteger(rawPage) && rawPage > 0 ? rawPage : 1;
+      if (this.page() !== parsedPage) {
+        this.page.set(parsedPage);
+      }
+
+      const rawSort = this.sortParam();
+      const parsedSort: ListingSort =
+        rawSort === 'price_asc' || rawSort === 'price_desc' || rawSort === 'new'
+          ? rawSort
+          : 'new';
+      if (this.sort() !== parsedSort) {
+        this.sort.set(parsedSort);
+      }
+    });
+  }
 
   // Загрузка объявлений с сервера
   listings = httpResource<PagedResponse<Listing>>(() => ({
@@ -74,9 +99,17 @@ export class ListingsPage {
       : 0
   );
 
+  private updateUrl(page: number, sort: ListingSort) {
+    this.router.navigate([], {
+      queryParams: { page, sort },
+      queryParamsHandling: 'merge'
+    });
+  }
+
   onFilter(value: FilterValue) {
     this.filter.set(value);
     this.page.set(1);
+    this.updateUrl(1, this.sort());
   }
 
   onSort(value: string) {
@@ -87,6 +120,7 @@ export class ListingsPage {
     ) {
       this.sort.set(value);
       this.page.set(1);
+      this.updateUrl(1, value);
     }
   }
 
@@ -96,18 +130,23 @@ export class ListingsPage {
     if ([6, 12, 24].includes(size)) {
       this.pageSize.set(size);
       this.page.set(1);
+      this.updateUrl(1, this.sort());
     }
   }
 
   previousPage() {
     if (this.page() > 1) {
-      this.page.update(value => value - 1);
+      const next = this.page() - 1;
+      this.page.set(next);
+      this.updateUrl(next, this.sort());
     }
   }
 
   nextPage() {
     if (this.page() < this.totalPages()) {
-      this.page.update(value => value + 1);
+      const next = this.page() + 1;
+      this.page.set(next);
+      this.updateUrl(next, this.sort());
     }
   }
 

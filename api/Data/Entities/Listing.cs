@@ -17,10 +17,12 @@ public class Listing
     public District? District { get; set; }
 
     public string? Address { get; set; }
+
     public int? OwnerId { get; set; }
 
-public User? Owner { get; set; }
+    public User? Owner { get; set; }
 
-public string? PhotoUrl { get; set; }
+    public string? PhotoUrl { get; set; }
 
+    public List<ListingPhoto> Photos { get; set; } = [];
 }

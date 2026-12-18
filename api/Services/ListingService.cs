@@ -14,6 +14,7 @@ public enum ChangeResult
 
 public class ListingService
 {
+    public const int MaxPhotosPerListing = 5;
     private readonly AppDbContext db;
 
     public ListingService(AppDbContext db)
@@ -35,16 +36,15 @@ public class ListingService
         var query = db.Listings
             .AsNoTracking()
             .Include(x => x.District)
+            .Include(x => x.Photos)
             .AsQueryable();
 
-        // Фильтрация
         if (districtId is not null)
             query = query.Where(x => x.DistrictId == districtId);
 
         if (maxPrice is not null)
             query = query.Where(x => x.Price <= maxPrice);
 
-        // Сортировка
         query = sort switch
         {
             "price_asc" => query.OrderBy(x => x.Price),
@@ -52,10 +52,8 @@ public class ListingService
             _ => query.OrderByDescending(x => x.CreatedAt)
         };
 
-        // Общее количество
         var total = await query.CountAsync();
 
-        // Получение одной страницы
         var items = await query
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
@@ -75,6 +73,7 @@ public class ListingService
         var listings = await db.Listings
             .AsNoTracking()
             .Include(x => x.District)
+            .Include(x => x.Photos)
             .Where(x => x.OwnerId == userId)
             .OrderBy(x => x.Id)
             .ToListAsync();
@@ -88,6 +87,7 @@ public class ListingService
         var listing = await db.Listings
             .AsNoTracking()
             .Include(x => x.District)
+            .Include(x => x.Photos)
             .FirstOrDefaultAsync(x => x.Id == id);
 
         return listing is null ? null : ToResponse(listing);
@@ -121,6 +121,7 @@ public class ListingService
         var created = await db.Listings
             .AsNoTracking()
             .Include(x => x.District)
+            .Include(x => x.Photos)
             .FirstAsync(x => x.Id == listing.Id);
 
         return ToResponse(created);
@@ -130,14 +131,15 @@ public class ListingService
     public async Task<ChangeResult> UpdateAsync(
         int id,
         UpdateListingRequest request,
-        int userId)
+        int userId,
+        bool isAdmin = false)
     {
         var listing = await db.Listings.FindAsync(id);
 
         if (listing is null)
             return ChangeResult.NotFound;
 
-        if (listing.OwnerId != userId)
+        if (!isAdmin && listing.OwnerId != userId)
             return ChangeResult.Forbidden;
 
         listing.Title = request.Title;
@@ -151,54 +153,161 @@ public class ListingService
         return ChangeResult.Ok;
     }
 
-    // Удаление объявления
-    public async Task<ChangeResult> DeleteAsync(
+    // Удаление объявления вместе со всеми файлами фотографий
+    public async Task<(ChangeResult Result, List<string> DeletedUrls)> DeleteAsync(
         int id,
-        int userId)
+        int userId,
+        bool isAdmin = false)
     {
-        var listing = await db.Listings.FindAsync(id);
+        var listing = await db.Listings
+            .Include(x => x.Photos)
+            .FirstOrDefaultAsync(x => x.Id == id);
 
         if (listing is null)
-            return ChangeResult.NotFound;
+            return (ChangeResult.NotFound, []);
 
-        if (listing.OwnerId != userId)
-            return ChangeResult.Forbidden;
+        if (!isAdmin && listing.OwnerId != userId)
+            return (ChangeResult.Forbidden, []);
+
+        var urls = listing.Photos.Select(p => p.Url).ToList();
+        if (!string.IsNullOrEmpty(listing.PhotoUrl) && !urls.Contains(listing.PhotoUrl))
+        {
+            urls.Add(listing.PhotoUrl);
+        }
 
         db.Listings.Remove(listing);
         await db.SaveChangesAsync();
 
-        return ChangeResult.Ok;
+        return (ChangeResult.Ok, urls);
     }
 
-    // Проверка владельца объявления
-    public async Task<ChangeResult> CheckOwnerAsync(int id, int userId)
+    // Проверка владельца объявления и лимита фотографий
+    public async Task<(ChangeResult Access, int PhotosCount)> CheckPhotoUploadAccessAsync(
+        int id,
+        int userId,
+        bool isAdmin = false)
     {
-        var listing = await db.Listings.FindAsync(id);
+        var listing = await db.Listings
+            .Include(x => x.Photos)
+            .FirstOrDefaultAsync(x => x.Id == id);
 
         if (listing is null)
-            return ChangeResult.NotFound;
+            return (ChangeResult.NotFound, 0);
 
-        return listing.OwnerId == userId
-            ? ChangeResult.Ok
-            : ChangeResult.Forbidden;
+        if (!isAdmin && listing.OwnerId != userId)
+            return (ChangeResult.Forbidden, 0);
+
+        return (ChangeResult.Ok, listing.Photos.Count);
     }
 
-    // Сохранение адреса фотографии в базе
-    public async Task SetPhotoAsync(int id, string url)
+    // Добавление новой фотографии в галерею объявления
+    public async Task<ListingPhoto> AddPhotoAsync(int id, string url)
     {
-        var listing = await db.Listings.FindAsync(id);
+        var listing = await db.Listings
+            .Include(x => x.Photos)
+            .FirstAsync(x => x.Id == id);
 
-        if (listing is null)
-            throw new InvalidOperationException("Объявление не найдено");
+        var photo = new ListingPhoto
+        {
+            ListingId = id,
+            Url = url
+        };
 
-        listing.PhotoUrl = url;
+        listing.Photos.Add(photo);
+
+        if (string.IsNullOrEmpty(listing.PhotoUrl))
+        {
+            listing.PhotoUrl = url;
+        }
 
         await db.SaveChangesAsync();
+
+        return photo;
+    }
+
+    // Удаление конкретной фотографии по photoId
+    public async Task<(ChangeResult Result, string? DeletedUrl)> DeletePhotoByIdAsync(
+        int listingId,
+        int photoId,
+        int userId,
+        bool isAdmin = false)
+    {
+        var listing = await db.Listings
+            .Include(x => x.Photos)
+            .FirstOrDefaultAsync(x => x.Id == listingId);
+
+        if (listing is null)
+            return (ChangeResult.NotFound, null);
+
+        if (!isAdmin && listing.OwnerId != userId)
+            return (ChangeResult.Forbidden, null);
+
+        var photo = listing.Photos.FirstOrDefault(p => p.Id == photoId);
+        if (photo is null)
+            return (ChangeResult.NotFound, null);
+
+        var deletedUrl = photo.Url;
+        listing.Photos.Remove(photo);
+        db.ListingPhotos.Remove(photo);
+
+        // Обновляем главное фото, если удалили текущее
+        if (listing.PhotoUrl == deletedUrl)
+        {
+            listing.PhotoUrl = listing.Photos.FirstOrDefault()?.Url;
+        }
+
+        await db.SaveChangesAsync();
+
+        return (ChangeResult.Ok, deletedUrl);
+    }
+
+    // Удаление главного/всех фото по DELETE /api/listings/{id}/photo
+    public async Task<(ChangeResult Result, List<string> DeletedUrls)> DeleteAllPhotosAsync(
+        int listingId,
+        int userId,
+        bool isAdmin = false)
+    {
+        var listing = await db.Listings
+            .Include(x => x.Photos)
+            .FirstOrDefaultAsync(x => x.Id == listingId);
+
+        if (listing is null)
+            return (ChangeResult.NotFound, []);
+
+        if (!isAdmin && listing.OwnerId != userId)
+            return (ChangeResult.Forbidden, []);
+
+        var urls = listing.Photos.Select(p => p.Url).ToList();
+        if (!string.IsNullOrEmpty(listing.PhotoUrl) && !urls.Contains(listing.PhotoUrl))
+        {
+            urls.Add(listing.PhotoUrl);
+        }
+
+        db.ListingPhotos.RemoveRange(listing.Photos);
+        listing.Photos.Clear();
+        listing.PhotoUrl = null;
+
+        await db.SaveChangesAsync();
+
+        return (ChangeResult.Ok, urls);
     }
 
     // Преобразование сущности в ответ API
     private static ListingResponse ToResponse(Listing listing)
     {
+        var photos = listing.Photos
+            .OrderBy(p => p.Id)
+            .Select(p => new ListingPhotoDto(p.Id, p.Url))
+            .ToList();
+
+        // Если в старой базе было PhotoUrl, но ещё не было записи в ListingPhotos
+        if (photos.Count == 0 && !string.IsNullOrEmpty(listing.PhotoUrl))
+        {
+            photos.Add(new ListingPhotoDto(0, listing.PhotoUrl));
+        }
+
+        var coverUrl = listing.PhotoUrl ?? photos.FirstOrDefault()?.Url;
+
         return new ListingResponse(
             listing.Id,
             listing.Title,
@@ -209,7 +318,8 @@ public class ListingService
             listing.Address,
             listing.CreatedAt,
             listing.OwnerId,
-            listing.PhotoUrl
+            coverUrl,
+            photos
         );
     }
 

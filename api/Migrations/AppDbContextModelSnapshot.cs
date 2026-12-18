@@ -124,6 +124,27 @@ namespace api.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ListingsApi.Data.Entities.ListingPhoto", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("ListingId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Url")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ListingId");
+
+                    b.ToTable("ListingPhotos");
+                });
+
             modelBuilder.Entity("ListingsApi.Data.Entities.User", b =>
                 {
                     b.Property<int>("Id")
@@ -168,9 +189,25 @@ namespace api.Migrations
                     b.Navigation("Owner");
                 });
 
+            modelBuilder.Entity("ListingsApi.Data.Entities.ListingPhoto", b =>
+                {
+                    b.HasOne("ListingsApi.Data.Entities.Listing", "Listing")
+                        .WithMany("Photos")
+                        .HasForeignKey("ListingId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Listing");
+                });
+
             modelBuilder.Entity("ListingsApi.Data.Entities.District", b =>
                 {
                     b.Navigation("Listings");
+                });
+
+            modelBuilder.Entity("ListingsApi.Data.Entities.Listing", b =>
+                {
+                    b.Navigation("Photos");
                 });
 
             modelBuilder.Entity("ListingsApi.Data.Entities.User", b =>

@@ -26,6 +26,11 @@ public record UpdateListingRequest(
     string? Address
 ) : IListingFields;
 
+public record ListingPhotoDto(
+    int Id,
+    string Url
+);
+
 public record ListingResponse(
     int Id,
     string Title,
@@ -36,7 +41,8 @@ public record ListingResponse(
     string? Address,
     DateTime CreatedAt,
     int? OwnerId,
-    string? PhotoUrl
+    string? PhotoUrl,
+    List<ListingPhotoDto> Photos
 );
 
 public record DistrictResponse(
@@ -52,5 +58,9 @@ public record PagedResponse<T>(
     int Page,
     int PageSize
 );
+
 // Ответ после загрузки фотографии
-public record PhotoResponse(string PhotoUrl);
+public record PhotoResponse(
+    int Id,
+    string PhotoUrl
+);
