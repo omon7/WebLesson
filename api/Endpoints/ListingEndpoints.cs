@@ -5,7 +5,6 @@ using ListingsApi.Contracts;
 using ListingsApi.Services;
 using ListingsApi.Validators;
 
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 
@@ -91,128 +90,54 @@ public static class ListingEndpoints
         .AddEndpointFilter<ValidationFilter<CreateListingRequest>>()
         .WithName("CreateListing");
 
-        // POST /api/listings/{id}/photo — загрузка фотографии (до 5 штук)
+        // POST /api/listings/{id}/photo — загрузка фотографии (тонкий endpoint)
         group.MapPost("/{id:int}/photo",
             async Task<Results<Ok<PhotoResponse>, NotFound, ForbidHttpResult, ValidationProblem>>(
                 int id,
                 IFormFile file,
                 ClaimsPrincipal user,
                 ListingService service,
-                IWebHostEnvironment env) =>
-        {
-            var isAdmin = user.IsInRole("Admin");
-
-            var (access, photosCount) = await service.CheckPhotoUploadAccessAsync(
-                id,
-                user.GetUserId(),
-                isAdmin);
-
-            if (access == ChangeResult.NotFound)
-                return TypedResults.NotFound();
-
-            if (access == ChangeResult.Forbidden)
-                return TypedResults.Forbid();
-
-            if (photosCount >= ListingService.MaxPhotosPerListing)
+                CancellationToken ct) =>
+            await service.SetPhotoAsync(id, user.GetUserId(), file, user.IsInRole("Admin"), ct) switch
             {
-                return TypedResults.ValidationProblem(
-                    new Dictionary<string, string[]>
-                    {
-                        ["file"] = [$"Максимум {ListingService.MaxPhotosPerListing} фотографий на объявление"]
-                    });
-            }
-
-            var error = PhotoRules.Check(file);
-
-            if (error is not null)
-            {
-                return TypedResults.ValidationProblem(
-                    new Dictionary<string, string[]>
-                    {
-                        ["file"] = [error]
-                    });
-            }
-
-            var extension = Path.GetExtension(file.FileName)
-                .ToLowerInvariant();
-
-            var fileName = $"{Guid.NewGuid()}{extension}";
-            var uploadsDir = Path.Combine(env.WebRootPath, "uploads");
-            Directory.CreateDirectory(uploadsDir);
-
-            var path = Path.Combine(uploadsDir, fileName);
-
-            await using (var stream = File.Create(path))
-            {
-                await file.CopyToAsync(stream);
-            }
-
-            var url = $"/uploads/{fileName}";
-            var savedPhoto = await service.AddPhotoAsync(id, url);
-
-            return TypedResults.Ok(new PhotoResponse(savedPhoto.Id, url));
-        })
+                { Result: ChangeResult.NotFound } => TypedResults.NotFound(),
+                { Result: ChangeResult.Forbidden } => TypedResults.Forbid(),
+                { Error: { } e } => TypedResults.ValidationProblem(
+                    new Dictionary<string, string[]> { ["file"] = [e] }),
+                { PhotoId: var photoId, Url: var url } => TypedResults.Ok(new PhotoResponse(photoId ?? 0, url!)),
+            })
         .RequireAuthorization()
         .DisableAntiforgery()
         .WithName("UploadListingPhoto");
 
-        // DELETE /api/listings/{id}/photos/{photoId} — удаление одного фото из галереи
+        // DELETE /api/listings/{id}/photos/{photoId} — удаление одного фото
         group.MapDelete("/{id:int}/photos/{photoId:int}",
             async Task<Results<NoContent, NotFound, ForbidHttpResult>>(
                 int id,
                 int photoId,
                 ClaimsPrincipal user,
-                ListingService service,
-                IWebHostEnvironment env) =>
-        {
-            var isAdmin = user.IsInRole("Admin");
-
-            var (result, deletedUrl) = await service.DeletePhotoByIdAsync(
-                id,
-                photoId,
-                user.GetUserId(),
-                isAdmin);
-
-            if (result == ChangeResult.NotFound)
-                return TypedResults.NotFound();
-
-            if (result == ChangeResult.Forbidden)
-                return TypedResults.Forbid();
-
-            if (deletedUrl is not null)
-                DeletePhysicalFile(env.WebRootPath, deletedUrl);
-
-            return TypedResults.NoContent();
-        })
+                ListingService service) =>
+            await service.DeletePhotoByIdAsync(id, photoId, user.GetUserId(), user.IsInRole("Admin")) switch
+            {
+                ChangeResult.Ok => TypedResults.NoContent(),
+                ChangeResult.NotFound => TypedResults.NotFound(),
+                _ => TypedResults.Forbid()
+            })
         .RequireAuthorization()
         .WithName("DeleteListingPhotoById");
 
-        // DELETE /api/listings/{id}/photo — удаление всех/главного фото объявления
+        // DELETE /api/listings/{id}/photo — удаление всех фото объявления
         group.MapDelete("/{id:int}/photo",
             async Task<Results<NoContent, NotFound, ForbidHttpResult>>(
                 int id,
                 ClaimsPrincipal user,
-                ListingService service,
-                IWebHostEnvironment env) =>
-        {
-            var isAdmin = user.IsInRole("Admin");
-
-            var (result, deletedUrls) = await service.DeleteAllPhotosAsync(
-                id,
-                user.GetUserId(),
-                isAdmin);
-
-            if (result == ChangeResult.NotFound)
-                return TypedResults.NotFound();
-
-            if (result == ChangeResult.Forbidden)
-                return TypedResults.Forbid();
-
-            foreach (var url in deletedUrls)
-                DeletePhysicalFile(env.WebRootPath, url);
-
-            return TypedResults.NoContent();
-        })
+                ListingService service) =>
+            await service.DeleteAllPhotosAsync(id, user.GetUserId(), user.IsInRole("Admin")) switch
+            {
+                ChangeResult.Ok => TypedResults.NoContent(),
+                ChangeResult.NotFound => TypedResults.NotFound(),
+                _ => TypedResults.Forbid()
+            })
         .RequireAuthorization()
         .WithName("DeleteListingPhoto");
 
@@ -223,56 +148,36 @@ public static class ListingEndpoints
                 UpdateListingRequest request,
                 ClaimsPrincipal user,
                 ListingService service) =>
-        {
-            var isAdmin = user.IsInRole("Admin");
-
-            return await service.UpdateAsync(
+            await service.UpdateAsync(
                 id,
                 request,
                 user.GetUserId(),
-                isAdmin) switch
+                user.IsInRole("Admin")) switch
             {
-                ChangeResult.Ok =>
-                    TypedResults.NoContent(),
-
-                ChangeResult.NotFound =>
-                    TypedResults.NotFound(),
-
-                _ =>
-                    TypedResults.Forbid()
-            };
-        })
+                ChangeResult.Ok => TypedResults.NoContent(),
+                ChangeResult.NotFound => TypedResults.NotFound(),
+                _ => TypedResults.Forbid()
+            })
         .RequireAuthorization()
         .AddEndpointFilter<ValidationFilter<UpdateListingRequest>>()
         .ProducesValidationProblem()
         .WithName("UpdateListing");
 
-        // DELETE /api/listings/{id} — удаление объявления и файлов его фото
+        // DELETE /api/listings/{id} — удаление
         group.MapDelete("/{id:int}",
             async Task<Results<NoContent, NotFound, ForbidHttpResult>>(
                 int id,
                 ClaimsPrincipal user,
-                ListingService service,
-                IWebHostEnvironment env) =>
-        {
-            var isAdmin = user.IsInRole("Admin");
-
-            var (result, deletedUrls) = await service.DeleteAsync(
+                ListingService service) =>
+            await service.DeleteAsync(
                 id,
                 user.GetUserId(),
-                isAdmin);
-
-            if (result == ChangeResult.NotFound)
-                return TypedResults.NotFound();
-
-            if (result == ChangeResult.Forbidden)
-                return TypedResults.Forbid();
-
-            foreach (var url in deletedUrls)
-                DeletePhysicalFile(env.WebRootPath, url);
-
-            return TypedResults.NoContent();
-        })
+                user.IsInRole("Admin")) switch
+            {
+                ChangeResult.Ok => TypedResults.NoContent(),
+                ChangeResult.NotFound => TypedResults.NotFound(),
+                _ => TypedResults.Forbid()
+            })
         .RequireAuthorization()
         .WithName("DeleteListing");
 
@@ -284,19 +189,5 @@ public static class ListingEndpoints
         .WithName("BadList");
 
         return app;
-    }
-
-    private static void DeletePhysicalFile(string? webRootPath, string url)
-    {
-        if (string.IsNullOrWhiteSpace(webRootPath) || string.IsNullOrWhiteSpace(url))
-            return;
-
-        var relativePath = url.TrimStart('/').Replace('/', Path.DirectorySeparatorChar);
-        var fullPath = Path.Combine(webRootPath, relativePath);
-
-        if (File.Exists(fullPath))
-        {
-            File.Delete(fullPath);
-        }
     }
 }

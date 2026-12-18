@@ -3,3 +3,6 @@ api/obj/
 api/listings.db*
 /api/wwwroot/uploads/*
 !/api/wwwroot/uploads/.gitkeep
+logs/
+TestResults/
+

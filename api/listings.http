@@ -102,7 +102,7 @@ Content-Type: application/json
   "address": "ул. Бунёдкор, 5"
 }
 ### Тест 6. Неправильный заголовок при изменении — ожидаем 400
-PUT {{host}}/api/listings/10
+PUT {{host}}/api/listings/19
 Content-Type: application/json
 
 {
@@ -209,6 +209,17 @@ Content-Type: image/jpeg
 --PhotoBoundary--
 ### Проверка — загрузка фотографии без авторизации (ожидаем 401)
 POST {{host}}/api/listings/12/photo
+Content-Type: multipart/form-data; boundary=PhotoBoundary
+
+--PhotoBoundary
+Content-Disposition: form-data; name="file"; filename="test.jpg"
+Content-Type: image/jpeg
+
+< ./wwwroot/uploads/test.jpg
+--PhotoBoundary--
+### Проверка — загрузка в чужое объявление (ожидаем 403)
+POST {{host}}/api/listings/11/photo
+Authorization: Bearer {{login.response.body.$.token}}
 Content-Type: multipart/form-data; boundary=PhotoBoundary
 
 --PhotoBoundary

@@ -4,13 +4,15 @@ using ListingsApi.Data;
 using ListingsApi.Data.Entities;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace ListingsApi.Services;
 
 public class AuthService(
     AppDbContext db,
     IPasswordHasher<User> hasher,
-    TokenService tokens)
+    TokenService tokens,
+    ILogger<AuthService> logger)
 {
     public static string Normalize(string email) =>
         email.Trim().ToLowerInvariant();
@@ -28,6 +30,8 @@ public class AuthService(
         db.Users.Add(user);
         await db.SaveChangesAsync();
 
+        logger.LogInformation("Зарегистрирован пользователь {UserId}", user.Id);
+
         return Issue(user);
     }
 
@@ -39,7 +43,10 @@ public class AuthService(
             .FirstOrDefaultAsync(u => u.Email == email);
 
         if (user is null)
+        {
+            logger.LogWarning("Неудачный вход, email {EmailHash}", email.GetHashCode());
             return null;
+        }
 
         var result = hasher.VerifyHashedPassword(
             user,
@@ -47,7 +54,10 @@ public class AuthService(
             r.Password);
 
         if (result == PasswordVerificationResult.Failed)
+        {
+            logger.LogWarning("Неудачный вход, email {EmailHash}", email.GetHashCode());
             return null;
+        }
 
         return Issue(user);
     }

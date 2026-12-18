@@ -7,6 +7,7 @@ using ListingsApi.Auth;
 using ListingsApi.Data;
 using ListingsApi.Data.Entities;
 using ListingsApi.Endpoints;
+using ListingsApi.Errors;
 using ListingsApi.Services;
 using ListingsApi.Validators;
 
@@ -15,10 +16,19 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 
+using Serilog;
+
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddOpenApi();
+// Serilog из конфигурации appsettings.json
+builder.Host.UseSerilog((context, services, configuration) =>
+    configuration
+        .ReadFrom.Configuration(context.Configuration)
+        .ReadFrom.Services(services));
 
+builder.Services.AddSingleton<IPhotoStorage, LocalPhotoStorage>();
+
+builder.Services.AddOpenApi();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
@@ -30,6 +40,7 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 builder.Services.AddScoped<ListingService>();
 builder.Services.AddScoped<DistrictService>();
 builder.Services.AddScoped<AuthService>();
+
 // FluentValidation
 builder.Services.AddValidatorsFromAssemblyContaining<Program>();
 
@@ -39,21 +50,25 @@ ValidatorOptions.Global.PropertyNameResolver =
             ? null
             : JsonNamingPolicy.CamelCase.ConvertName(member.Name);
 
-// ProblemDetails
+// ProblemDetails и глобальный обработчик ошибок
 builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 
-// CORS
+// CORS из настроек
+var origins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? [];
 builder.Services.AddCors(options =>
     options.AddDefaultPolicy(policy =>
-        policy.WithOrigins("http://localhost:4200")
+        policy.WithOrigins(origins)
               .AllowAnyHeader()
               .AllowAnyMethod()));
 
-// JWT settings
-var jwt = builder.Configuration.GetSection("Jwt").Get<JwtOptions>()!;
+// JWT settings с проверкой при старте
+builder.Services.AddOptions<JwtOptions>()
+    .BindConfiguration("Jwt")
+    .ValidateDataAnnotations()
+    .ValidateOnStart();
 
-builder.Services.Configure<JwtOptions>(
-    builder.Configuration.GetSection("Jwt"));
+var jwt = builder.Configuration.GetSection("Jwt").Get<JwtOptions>() ?? new JwtOptions();
 
 // Password hashing and token service
 builder.Services.AddSingleton<IPasswordHasher<User>, PasswordHasher<User>>();
@@ -108,3 +123,5 @@ app.MapListingEndpoints();
 app.MapDistrictEndpoints();
 
 app.Run();
+
+public partial class Program { }
