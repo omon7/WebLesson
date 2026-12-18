@@ -10,3 +10,6 @@ TestResults/
 out/
 *.env
 
+
+listings-small.db
+

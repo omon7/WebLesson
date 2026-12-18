@@ -30,26 +30,23 @@ namespace api.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Name")
-                        .IsUnique();
-
                     b.ToTable("Districts");
 
                     b.HasData(
                         new
                         {
                             Id = 1,
-                            Name = "Чиланзар"
+                            Name = "Чиланзарский"
                         },
                         new
                         {
                             Id = 2,
-                            Name = "Юнусабад"
+                            Name = "Юнусабадский"
                         },
                         new
                         {
                             Id = 3,
-                            Name = "Мирзо-Улугбек"
+                            Name = "Мирзо-Улугбекский"
                         });
                 });
 
@@ -60,7 +57,6 @@ namespace api.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("Address")
-                        .HasMaxLength(300)
                         .HasColumnType("TEXT");
 
                     b.Property<DateTime>("CreatedAt")
@@ -83,14 +79,18 @@ namespace api.Migrations
 
                     b.Property<string>("Title")
                         .IsRequired()
-                        .HasMaxLength(200)
+                        .HasMaxLength(150)
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("DistrictId");
+                    b.HasIndex("CreatedAt");
 
                     b.HasIndex("OwnerId");
+
+                    b.HasIndex("Price");
+
+                    b.HasIndex("DistrictId", "Price");
 
                     b.ToTable("Listings");
 
@@ -98,29 +98,29 @@ namespace api.Migrations
                         new
                         {
                             Id = 1,
-                            CreatedAt = new DateTime(2026, 9, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             DistrictId = 1,
-                            Price = 48000.0,
+                            Price = 32000.0,
                             Rooms = 2,
-                            Title = "2-комн. рядом с метро Чиланзар"
+                            Title = "2-комн. у метро Чиланзар"
                         },
                         new
                         {
                             Id = 2,
-                            CreatedAt = new DateTime(2026, 9, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             DistrictId = 2,
-                            Price = 71000.0,
+                            Price = 48000.0,
                             Rooms = 3,
-                            Title = "3-комн. с ремонтом"
+                            Title = "3-комн. новостройка Юнусабад"
                         },
                         new
                         {
                             Id = 3,
-                            CreatedAt = new DateTime(2026, 9, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             DistrictId = 3,
-                            Price = 32000.0,
+                            Price = 71000.0,
                             Rooms = 1,
-                            Title = "1-комн. студия"
+                            Title = "1-комн. студия Мирзо-Улугбек"
                         });
                 });
 
@@ -135,7 +135,7 @@ namespace api.Migrations
 
                     b.Property<string>("Url")
                         .IsRequired()
-                        .HasMaxLength(500)
+                        .HasMaxLength(300)
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
@@ -156,7 +156,7 @@ namespace api.Migrations
 
                     b.Property<string>("Email")
                         .IsRequired()
-                        .HasMaxLength(256)
+                        .HasMaxLength(200)
                         .HasColumnType("TEXT");
 
                     b.Property<string>("PasswordHash")
@@ -176,7 +176,7 @@ namespace api.Migrations
                     b.HasOne("ListingsApi.Data.Entities.District", "District")
                         .WithMany("Listings")
                         .HasForeignKey("DistrictId")
-                        .OnDelete(DeleteBehavior.Restrict)
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
                     b.HasOne("ListingsApi.Data.Entities.User", "Owner")

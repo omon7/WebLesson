@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 using System.Text.Json;
 
 using FluentValidation;
@@ -25,7 +25,7 @@ using Serilog;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Serilog из конфигурации appsettings.json
+// Serilog РёР· РєРѕРЅС„РёРіСѓСЂР°С†РёРё appsettings.json
 builder.Host.UseSerilog((context, services, configuration) =>
     configuration
         .ReadFrom.Configuration(context.Configuration)
@@ -39,11 +39,11 @@ builder.Services.AddSignalR();
 builder.Services.AddMemoryCache();
 builder.Services.AddHealthChecks();
 
-// Заголовки обратного прокси (Nginx)
+// Р—Р°РіРѕР»РѕРІРєРё РѕР±СЂР°С‚РЅРѕРіРѕ РїСЂРѕРєСЃРё (Nginx)
 builder.Services.Configure<ForwardedHeadersOptions>(o =>
     o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto);
 
-// OutputCache на 15 секунд с вариацией по query-параметрам и тегом сброса
+// OutputCache РЅР° 15 СЃРµРєСѓРЅРґ СЃ РІР°СЂРёР°С†РёРµР№ РїРѕ query-РїР°СЂР°РјРµС‚СЂР°Рј Рё С‚РµРіРѕРј СЃР±СЂРѕСЃР°
 builder.Services.AddOutputCache(options =>
 {
     options.AddPolicy("ListingsPagePolicy", policy =>
@@ -52,7 +52,7 @@ builder.Services.AddOutputCache(options =>
               .Tag(ListingEndpoints.ListingsCacheTag));
 });
 
-// Фоновые службы: счётчик раз в 30 сек и ночная уборка файлов-сирот
+// Р¤РѕРЅРѕРІС‹Рµ СЃР»СѓР¶Р±С‹: СЃС‡С‘С‚С‡РёРє СЂР°Р· РІ 30 СЃРµРє Рё РЅРѕС‡РЅР°СЏ СѓР±РѕСЂРєР° С„Р°Р№Р»РѕРІ-СЃРёСЂРѕС‚
 builder.Services.AddHostedService<StatsBroadcaster>();
 builder.Services.AddHostedService<OrphanPhotosCleaner>();
 
@@ -60,7 +60,7 @@ builder.Services.AddOpenApi();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
-// SQLite: строка подключения из настроек или локальный файл по умолчанию
+// SQLite: СЃС‚СЂРѕРєР° РїРѕРґРєР»СЋС‡РµРЅРёСЏ РёР· РЅР°СЃС‚СЂРѕРµРє РёР»Рё Р»РѕРєР°Р»СЊРЅС‹Р№ С„Р°Р№Р» РїРѕ СѓРјРѕР»С‡Р°РЅРёСЋ
 var connectionString = builder.Configuration.GetConnectionString("Default") ?? "Data Source=listings.db";
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseSqlite(connectionString));
@@ -79,11 +79,11 @@ ValidatorOptions.Global.PropertyNameResolver =
             ? null
             : JsonNamingPolicy.CamelCase.ConvertName(member.Name);
 
-// ProblemDetails и глобальный обработчик ошибок
+// ProblemDetails Рё РіР»РѕР±Р°Р»СЊРЅС‹Р№ РѕР±СЂР°Р±РѕС‚С‡РёРє РѕС€РёР±РѕРє
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 
-// CORS с AllowCredentials() для SignalR
+// CORS СЃ AllowCredentials() РґР»СЏ SignalR
 var origins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? [];
 builder.Services.AddCors(options =>
     options.AddDefaultPolicy(policy =>
@@ -92,7 +92,7 @@ builder.Services.AddCors(options =>
               .AllowAnyMethod()
               .AllowCredentials()));
 
-// JWT settings с проверкой при старте
+// JWT settings СЃ РїСЂРѕРІРµСЂРєРѕР№ РїСЂРё СЃС‚Р°СЂС‚Рµ
 builder.Services.AddOptions<JwtOptions>()
     .BindConfiguration("Jwt")
     .ValidateDataAnnotations()
@@ -103,7 +103,7 @@ var jwt = builder.Configuration.GetSection("Jwt").Get<JwtOptions>() ?? new JwtOp
 builder.Services.AddSingleton<IPasswordHasher<User>, PasswordHasher<User>>();
 builder.Services.AddSingleton<TokenService>();
 
-// JWT authentication (включая чтение access_token из query для SignalR /hubs)
+// JWT authentication (РІРєР»СЋС‡Р°СЏ С‡С‚РµРЅРёРµ access_token РёР· query РґР»СЏ SignalR /hubs)
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(o =>
@@ -147,17 +147,17 @@ builder.Services.AddAuthorization();
 
 var app = builder.Build();
 
-// САМЫМ ПЕРВЫМ, до UseExceptionHandler
+// РЎРђРњР«Рњ РџР•Р Р’Р«Рњ, РґРѕ UseExceptionHandler
 app.UseForwardedHeaders();
 
-// Миграции при старте — только если включено (на сервере — да, в тестах — нет)
+// РњРёРіСЂР°С†РёРё РїСЂРё СЃС‚Р°СЂС‚Рµ вЂ” С‚РѕР»СЊРєРѕ РµСЃР»Рё РІРєР»СЋС‡РµРЅРѕ (РЅР° СЃРµСЂРІРµСЂРµ вЂ” РґР°, РІ С‚РµСЃС‚Р°С… вЂ” РЅРµС‚)
 if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
 {
     using var scope = app.Services.CreateScope();
     scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.Migrate();
 }
 
-// Раздача загруженных фотографий из папки StorageOptions
+// Р Р°Р·РґР°С‡Р° Р·Р°РіСЂСѓР¶РµРЅРЅС‹С… С„РѕС‚РѕРіСЂР°С„РёР№ РёР· РїР°РїРєРё StorageOptions
 var uploads = app.Services.GetRequiredService<IOptions<StorageOptions>>().Value.GetFullPath(app.Environment);
 Directory.CreateDirectory(uploads);
 app.UseStaticFiles(new StaticFileOptions
@@ -166,7 +166,7 @@ app.UseStaticFiles(new StaticFileOptions
     RequestPath = "/uploads",
 });
 
-// Обработка ошибок
+// РћР±СЂР°Р±РѕС‚РєР° РѕС€РёР±РѕРє
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 
@@ -188,6 +188,33 @@ app.MapListingEndpoints();
 app.MapDistrictEndpoints();
 app.MapHub<ListingsHub>("/hubs/listings");
 app.MapHealthChecks("/api/health");
+if (app.Environment.IsDevelopment())
+{
+    app.MapPost("/api/dev/seed", async (AppDbContext db, int count = 100_000) =>
+    {
+        var districtIds = await db.Districts.Select(d => d.Id).ToListAsync();
+        var ownerId = await db.Users.Select(u => (int?)u.Id).FirstOrDefaultAsync();
+        var rnd = new Random(42);
+        db.ChangeTracker.AutoDetectChangesEnabled = false;
+
+        for (var done = 0; done < count; done += 5000)
+        {
+            var batch = Enumerable.Range(done, Math.Min(5000, count - done)).Select(i => new Listing
+            {
+                Title = $"РўРµСЃС‚РѕРІР°СЏ РєРІР°СЂС‚РёСЂР° {i}",
+                Price = rnd.Next(20_000, 200_000),
+                Rooms = rnd.Next(1, 6),
+                DistrictId = districtIds[rnd.Next(districtIds.Count)],
+                OwnerId = ownerId,
+                CreatedAt = DateTime.UtcNow.AddMinutes(-i),
+            });
+            db.Listings.AddRange(batch);
+            await db.SaveChangesAsync();
+            db.ChangeTracker.Clear();
+        }
+        return TypedResults.Ok(new { added = count });
+    });
+}
 
 app.Run();
 

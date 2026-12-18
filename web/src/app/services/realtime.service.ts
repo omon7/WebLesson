@@ -1,5 +1,5 @@
-import { Injectable, inject, signal } from '@angular/core';
-import { HubConnection, HubConnectionBuilder, HubConnectionState } from '@microsoft/signalr';
+﻿import { Injectable, inject, signal } from '@angular/core';
+import type { HubConnection } from '@microsoft/signalr';
 import { environment } from '../../environments/environment';
 import { AuthService } from './auth.service';
 
@@ -33,12 +33,13 @@ export class RealtimeService {
   readonly deleted = signal<{ id: number; title: string; at: number } | null>(null);
   readonly reconnected = signal(0);
 
-  start(): void {
-    // Хаб защищён [Authorize]: подключаемся, только если пользователь вошёл
+  async start(): Promise<void> {
     if (!this.auth.isLoggedIn()) {
       this.stop();
       return;
     }
+
+    const { HubConnectionBuilder, HubConnectionState } = await import('@microsoft/signalr');
 
     if (this.hub) {
       if (this.hub.state === HubConnectionState.Disconnected) {
@@ -92,7 +93,7 @@ export class RealtimeService {
 
   async setDistrictFilter(districtId: number | null): Promise<void> {
     this.currentDistrict = districtId;
-    if (this.hub?.state === HubConnectionState.Connected) {
+    if (this.hub) {
       await this.hub.invoke('SetDistrictFilter', districtId).catch(() => {});
     }
   }

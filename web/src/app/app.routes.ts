@@ -1,49 +1,35 @@
-import { Routes } from '@angular/router';
-
-import { ListingsPage } from './pages/listings-page/listings-page';
-import { ListingPage } from './pages/listing-page/listing-page';
-import { ListingFormPage } from './pages/listing-form-page/listing-form-page';
-import { LoginPage } from './pages/login-page/login-page';
-import { RegisterPage } from './pages/register-page/register-page';
-import { NotFoundPage } from './pages/not-found-page/not-found-page';
+﻿import { Routes } from '@angular/router';
 import { authGuard } from './guards/auth.guard';
+import { ListingsPage } from './pages/listings-page/listings-page';
 
 export const routes: Routes = [
-  {
-    path: '',
-    component: ListingsPage,
-    title: 'Объявления'
-  },
-  {
-    path: 'login',
-    component: LoginPage,
-    title: 'Вход'
-  },
-  {
-    path: 'register',
-    component: RegisterPage,
-    title: 'Регистрация'
-  },
+  { path: '', component: ListingsPage },
   {
     path: 'listings/new',
-    component: ListingFormPage,
     canActivate: [authGuard],
-    title: 'Новое объявление'
-  },
-  {
-    path: 'listings/:id/edit',
-    component: ListingFormPage,
-    canActivate: [authGuard],
-    title: 'Редактирование'
+    loadComponent: () =>
+      import('./pages/listing-form-page/listing-form-page').then(m => m.ListingFormPage),
   },
   {
     path: 'listings/:id',
-    component: ListingPage,
-    title: 'Объявление'
+    loadComponent: () =>
+      import('./pages/listing-page/listing-page').then(m => m.ListingPage),
   },
   {
-    path: '**',
-    component: NotFoundPage,
-    title: 'Страница не найдена'
-  }
+    path: 'listings/:id/edit',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./pages/listing-form-page/listing-form-page').then(m => m.ListingFormPage),
+  },
+  {
+    path: 'login',
+    loadComponent: () =>
+      import('./pages/login-page/login-page').then(m => m.LoginPage),
+  },
+  {
+    path: 'register',
+    loadComponent: () =>
+      import('./pages/register-page/register-page').then(m => m.RegisterPage),
+  },
+  { path: '**', redirectTo: '' },
 ];
